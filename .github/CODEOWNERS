@@ -1,0 +1,19 @@
+# Propriétaires par défaut (à compléter avec les @handles GitHub exacts de l'équipe)
+* @ayoubanlouf
+
+# Rôle 1 — 5G Core & Telecom (Soufiane)
+/5g-core/
+/5g-ran/
+
+# Rôle 2 — Networking & Security (Mohamed)
+/network/
+
+# Rôle 3 — Cloud Infrastructure (Hamza)
+/infra/
+
+# Rôle 4 — DevOps & GitOps (Ayoub)
+/gitops/
+/.github/
+
+# Rôle 5 — Observability & Reliability (Amine)
+/monitoring/

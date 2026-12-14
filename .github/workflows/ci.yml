@@ -1,0 +1,85 @@
+name: Telco Cloud CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-validate:
+    name: Lint YAML, Shell & Helm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check no kubeconfig or private keys committed
+        run: |
+          if find . -maxdepth 4 \( -name "*kubeconfig*" -o -name "*.pem" -o -name "*.key" \) | grep -q .; then
+            echo "ERROR: Sensitive file (kubeconfig/key/pem) detected in repository!"
+            find . -maxdepth 4 \( -name "*kubeconfig*" -o -name "*.pem" -o -name "*.key" \)
+            exit 1
+          fi
+
+      - name: Validate YAML syntax
+        run: |
+          python3 -c '
+          import sys, glob, yaml
+          files = glob.glob("**/*.yml", recursive=True) + glob.glob("**/*.yaml", recursive=True)
+          errors = 0
+          for f in files:
+              try:
+                  with open(f, "r", encoding="utf-8") as fh:
+                      list(yaml.safe_load_all(fh))
+              except Exception as e:
+                  print(f"YAML error in {f}: {e}")
+                  errors += 1
+          if errors:
+              sys.exit(1)
+          print(f"Validated {len(files)} YAML file(s).")
+          '
+
+      - name: Lint shell scripts with shellcheck
+        run: |
+          sh_files=$(find . -type f -name "*.sh")
+          if [ -n "$sh_files" ]; then
+            shellcheck $sh_files
+          else
+            echo "No .sh files found."
+          fi
+
+      - name: Helm lint & template check (if charts exist)
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.4"
+      - run: |
+          found=0
+          for chart in $(find . -name "Chart.yaml" -exec dirname {} \;); do
+            found=1
+            echo "Linting Helm chart: $chart"
+            helm lint "$chart"
+            helm template "$chart" > /dev/null
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No local Helm charts yet; skipping helm lint."
+          fi
+
+  security-scan:
+    name: Trivy Secret & Misconfig Scan (0.69.3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Trivy 0.69.3
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.69.3
+          trivy --version
+
+      - name: Run Trivy fs scan (secrets & misconfig)
+        run: |
+          trivy fs --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .

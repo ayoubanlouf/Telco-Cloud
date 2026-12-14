@@ -1,0 +1,31 @@
+# Secrets & Kubernetes credentials (ENF-03 - NEVER commit these)
+*kubeconfig*
+*.kubeconfig
+kubeconfig.yaml
+kubeconfig.yml
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# Multipass / VM artifacts
+*.iso
+*.ova
+*.vdi
+*.vhdx
+*.qcow2
+
+# Ansible / Terraform / Helm temp
+*.retry
+.ansible/
+charts/*.tgz
+**/tmp/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
