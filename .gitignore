@@ -29,3 +29,7 @@ charts/*.tgz
 Thumbs.db
 .vscode/
 .idea/
+# Secrets 5G : ne jamais versionner
+*.secret.yaml
+secrets/
+*.key
