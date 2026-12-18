@@ -53,7 +53,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: mongodb
+  name: open5gs-mongodb
   namespace: 5g-core
 spec:
   selector:
