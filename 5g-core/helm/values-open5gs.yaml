@@ -1,11 +1,19 @@
-# Base de données : MongoDB déployé à l'étape 4 (namespace 5g-core)
+# Base de données : Service open5gs-mongodb (étape 4, namespace 5g-core)
 dbURI: "mongodb://open5gs-mongodb/open5gs"
 
-# On n'utilise pas le MongoDB interne du chart
+# Pas de MongoDB interne du chart
 mongodb:
   enabled: false
 
-# Cœur 5G SA uniquement : on désactive les NF 4G
+# Pas d'alimentation automatique : les abonnés sont ajoutés avec dbctl
+populate:
+  enabled: false
+
+# Interface d'administration désactivée (image Bitnami introuvable)
+webui:
+  enabled: false
+
+# Cœur 5G SA : NF 4G désactivées (le PCRF reste requis par le SMF)
 hss:
   enabled: false
 mme:
@@ -17,9 +25,29 @@ sgwc:
 sgwu:
   enabled: false
 
-# Fonctions 5G conservées
+# Fonctions 5G
 amf:
   enabled: true
+  config:
+    guamiList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        amf_id:
+          region: 2
+          set: 1
+    taiList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        tac: [1]
+    plmnList:
+      - plmn_id:
+          mcc: "001"
+          mnc: "01"
+        s_nssai:
+          - sst: 1
+            sd: "111111"
 smf:
   enabled: true
 upf:
@@ -36,9 +64,3 @@ pcf:
   enabled: true
 nssf:
   enabled: true
-
-populate:
-  enabled: false
-
-webui:
-  enabled: false

@@ -1,0 +1,13 @@
+# gNB : cohérent avec le cœur Open5GS déployé dans 5g-core
+mcc: '001'
+mnc: '01'
+sst: 1
+sd: "0x111111"
+tac: '0001'
+
+amf:
+  hostname: open5gs-amf-ngap
+
+# UE désactivé pour cette première étape
+ues:
+  enabled: false
