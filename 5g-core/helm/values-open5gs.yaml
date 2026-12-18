@@ -1,0 +1,44 @@
+# Base de données : MongoDB déployé à l'étape 4 (namespace 5g-core)
+dbURI: "mongodb://open5gs-mongodb/open5gs"
+
+# On n'utilise pas le MongoDB interne du chart
+mongodb:
+  enabled: false
+
+# Cœur 5G SA uniquement : on désactive les NF 4G
+hss:
+  enabled: false
+mme:
+  enabled: false
+pcrf:
+  enabled: true
+sgwc:
+  enabled: false
+sgwu:
+  enabled: false
+
+# Fonctions 5G conservées
+amf:
+  enabled: true
+smf:
+  enabled: true
+upf:
+  enabled: true
+nrf:
+  enabled: true
+ausf:
+  enabled: true
+udm:
+  enabled: true
+udr:
+  enabled: true
+pcf:
+  enabled: true
+nssf:
+  enabled: true
+
+populate:
+  enabled: false
+
+webui:
+  enabled: false
