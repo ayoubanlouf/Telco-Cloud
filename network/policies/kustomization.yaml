@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Pare-feu entre pods du cœur 5G (namespace open5gs) - Personne 2 (Réseau & Sécurité)
+# Déployé par Argo CD : gitops/bonus/45-network-policies.yaml (à activer par PR).
+namespace: open5gs
+resources:
+  - 00-allow-from-node.yaml
+  # Phase 1 : isolation du namespace (le cœur n'accepte que lui-même et Prometheus)
+  - 01-isolation-namespace.yaml
+  # Phase 2 : remplacez la ligne ci-dessus par celle-ci (une règle par interface 5G)
+  # - strict

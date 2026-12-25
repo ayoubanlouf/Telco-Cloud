@@ -1,0 +1,10 @@
+# Point de départ « zero trust » : aucune connexion entrante n'est acceptée par les pods
+# du namespace open5gs, sauf celles autorisées explicitement par les autres règles.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

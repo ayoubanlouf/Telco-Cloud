@@ -1,0 +1,31 @@
+# UPF : N3 (données des UE encapsulées en GTP-U, depuis les gNB) et N4 (PFCP, depuis le SMF)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-n3-n4-to-upf
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: upf
+      app.kubernetes.io/instance: open5gs
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: gnb
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ueransim-urllc
+      ports:
+        - protocol: UDP
+          port: 2152
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: smf
+              app.kubernetes.io/instance: open5gs
+      ports:
+        - protocol: UDP
+          port: 8805
