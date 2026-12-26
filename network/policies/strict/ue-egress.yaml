@@ -1,0 +1,34 @@
+# Zero trust côté téléphones : un UE ne peut parler qu'à son antenne (radio simulée) et au DNS.
+# Même compromis, il ne peut joindre ni la base d'abonnés ni les NF du cœur.
+# Le trafic Internet des UE passe DANS le tunnel radio puis GTP-U : il n'est pas concerné.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ue-egress-radio-only
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ueransim-gnb
+      app.kubernetes.io/component: ues
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: gnb
+      ports:
+        - protocol: UDP
+          port: 4997
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

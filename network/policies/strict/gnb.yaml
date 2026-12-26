@@ -1,0 +1,27 @@
+# gNB du chart UERANSIM : radio simulée (depuis les UE) et N3 descendant (depuis l'UPF)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-radio-n3-to-gnb
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: gnb
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: ues
+      ports:
+        - protocol: UDP
+          port: 4997
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: upf
+              app.kubernetes.io/instance: open5gs
+      ports:
+        - protocol: UDP
+          port: 2152

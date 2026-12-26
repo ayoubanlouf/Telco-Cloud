@@ -1,0 +1,21 @@
+# Pod du slice 2 (gNB + UE ensemble) : seul le N3 descendant depuis l'UPF y entre.
+# (La radio simulée passe par 127.0.0.1 à l'intérieur du pod : pas concernée.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-n3-to-slice-urllc
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ueransim-urllc
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: upf
+              app.kubernetes.io/instance: open5gs
+      ports:
+        - protocol: UDP
+          port: 2152

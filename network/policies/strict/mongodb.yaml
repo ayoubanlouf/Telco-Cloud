@@ -1,0 +1,25 @@
+# Base des abonnés : seuls les composants qui en ont besoin y accèdent
+# (UDR, PCF, SCP, WebUI et le pod populate, dont le label name vaut "open5gs").
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mongodb-clients
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb
+      app.kubernetes.io/instance: open5gs
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: open5gs
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [udr, pcf, scp, webui, open5gs]
+      ports:
+        - protocol: TCP
+          port: 27017

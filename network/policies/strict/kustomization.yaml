@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Phase 2 « zero trust » : tout est interdit, sauf les flux de la matrice 5G
+# (voir network/README.md). Une règle par interface. - Personne 2 (Réseau & Sécurité)
+namespace: open5gs
+resources:
+  - default-deny.yaml
+  - sbi.yaml
+  - amf-n2.yaml
+  - upf-n3-n4.yaml
+  - smf-n4.yaml
+  - gnb.yaml
+  - slice-urllc.yaml
+  - mongodb.yaml
+  - metrics.yaml
+  - ue-egress.yaml

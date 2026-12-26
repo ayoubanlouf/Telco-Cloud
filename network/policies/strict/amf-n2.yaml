@@ -1,0 +1,23 @@
+# N2 : seules les antennes (gNB) peuvent ouvrir une association SCTP vers l'AMF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-n2-to-amf
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: amf
+      app.kubernetes.io/instance: open5gs
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: gnb          # gNB du chart UERANSIM (slice 1)
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ueransim-urllc    # pod gNB + UE du slice 2
+      ports:
+        - protocol: SCTP
+          port: 38412

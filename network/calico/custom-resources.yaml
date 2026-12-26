@@ -1,0 +1,37 @@
+# Configuration de Calico (CNI du cluster) - Personne 2 (Réseau & Sécurité)
+# Appliquée par Ansible quand k3s_cni vaut "calico" (infra/plan-b-vm/ansible), ou à la main :
+#   kubectl apply -f network/calico/custom-resources.yaml
+# Version de Calico : calico_version, dans infra/plan-b-vm/ansible/group_vars/all.yml
+# Le plan de secours Docker (infra/k3d) utilise ce même fichier.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  calicoNetwork:
+    bgp: Disabled                     # pas de BGP : tunnels VXLAN, plus simple en labo
+    containerIPForwarding: Enabled    # l'UPF est un routeur : il doit relayer les paquets des UE
+    nodeAddressAutodetectionV4:
+      canReach: "8.8.8.8"             # l'interface qui mène à Internet, quel que soit son nom (eth0, enp0s3, ens5)
+      # Plusieurs machines reliées par un VPN : remplacez canReach par  kubernetes: NodeInternalIP
+    # MTU détectée automatiquement : celle de l'interface - 50 (VXLAN), soit 1450 si elle vaut 1500
+    ipPools:
+      - name: default-ipv4-ippool
+        cidr: 10.42.0.0/16            # = cluster-cidr de k3s ; évite 192.168.x.x (box Wi-Fi)
+        blockSize: 26
+        encapsulation: VXLAN
+        natOutgoing: Enabled
+        nodeSelector: all()
+---
+# Collecte des flux réseau (Goldmane) : alimente l'interface Whisker
+apiVersion: operator.tigera.io/v1
+kind: Goldmane
+metadata:
+  name: default
+---
+# Whisker : interface web qui affiche les flux autorisés / refusés entre pods
+# kubectl port-forward -n calico-system service/whisker 8443:8443  ->  https://localhost:8443
+apiVersion: operator.tigera.io/v1
+kind: Whisker
+metadata:
+  name: default
