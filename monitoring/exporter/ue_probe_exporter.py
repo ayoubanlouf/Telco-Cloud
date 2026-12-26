@@ -81,21 +81,34 @@ def parse_ping(output):
 
 
 def parse_iperf(output):
-    """Débit reçu en Mbit/s depuis la sortie JSON de `iperf3 -J`, ou None en cas d'échec."""
+    """Débit reçu en Mbit/s depuis la sortie JSON de `iperf3 -J`."""
     start = output.find("{")
     if start < 0:
+        logging.warning("iperf3 : aucune sortie JSON : %r", output[-400:])
         return None
+
     try:
-        data, _ = json.JSONDecoder().raw_decode(output[start:])
-    except json.JSONDecodeError:
+        data, consumed = json.JSONDecoder().raw_decode(output[start:])
+    except json.JSONDecodeError as exc:
+        logging.warning("iperf3 : JSON invalide (%s) : %r", exc, output[-400:])
         return None
+
     if data.get("error"):
         logging.warning("iperf3 : %s", data["error"])
         return None
-    try:
-        return data["end"]["sum_received"]["bits_per_second"] / 1e6
-    except (KeyError, TypeError):
-        return None
+
+    end = data.get("end") or {}
+    stats = end.get("sum_received") or end.get("sum_sent") or {}
+
+    if isinstance(stats, dict) and stats.get("bits_per_second") is not None:
+        return float(stats["bits_per_second"]) / 1e6
+
+    trailing = output[start + consumed:].strip()
+    logging.warning(
+        "iperf3 : résultat incomplet, end=%r, sortie complémentaire=%r",
+        end, trailing[-400:]
+    )
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -162,15 +175,40 @@ def probe_pod(api, pod_name, iperf_ip):
         if iperf_ip:
             for direction, extra in (("uplink", []), ("downlink", ["-R"])):
                 cmd = ["iperf3", "-c", iperf_ip, "-B", ue_ip, "-t", str(IPERF_DURATION), "-J", *extra]
-                try:
-                    mbps = parse_iperf(kube_exec(api, pod_name, cmd))
-                except Exception as exc:  # pylint: disable=broad-except
-                    logging.warning("%s/%s : iperf3 impossible (%s)", pod_name, iface, exc)
-                    mbps = None
+                mbps = None
+
+                for attempt in range(3):
+                    try:
+                        output = kube_exec(api, pod_name, cmd)
+                        mbps = parse_iperf(output)
+                    except Exception as exc:  # pylint: disable=broad-except
+                        logging.warning("%s/%s %s : iPerf3 impossible (%s)",
+                                        pod_name, iface, direction, exc)
+                        break
+
+                    if mbps is not None:
+                        break
+
+                    busy = "server is busy running a test" in output.lower()
+                    if busy and attempt < 2:
+                        delay = 2 * (attempt + 1)
+                        logging.warning(
+                            "%s/%s %s : serveur iPerf3 occupé, nouvel essai dans %ss",
+                            pod_name, iface, direction, delay
+                        )
+                        time.sleep(delay)
+                        continue
+
+                    break
+
                 if mbps is None:
                     ERRORS.labels(stage="iperf").inc()
                 else:
-                    result["iperf"].append({"interface": iface, "direction": direction, "mbps": mbps})
+                    result["iperf"].append({
+                        "interface": iface,
+                        "direction": direction,
+                        "mbps": mbps
+                    })
     return result
 
 
