@@ -22,7 +22,7 @@ swap_size_mb: 2048
 # CNI du cluster : "flannel" (défaut de k3s) ou "calico" (pare-feu par protocole, Whisker).
 # C'est la ligne de la porte n°1 : la Personne 2 la passe à "calico" par Pull Request si son test SCTP réussit.
 # Le CNI se choisit AVANT de construire le cluster : en changer oblige à le reconstruire.
-k3s_cni: flannel
+k3s_cni: calico
 # Version de Calico : ses manifestes doivent être dans network/calico/upstream/<version> (voir son README)
 calico_version: v3.33.1
 # Mode multi-PC : interface VPN dont l'IP sert d'adresse au nœud (ex. "tailscale0"), vide sinon
