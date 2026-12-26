@@ -1,0 +1,13 @@
+# Les scripts Linux gardent des fins de ligne LF : avec CRLF (Windows), ils plantent dans Git Bash et dans les conteneurs
+*.sh    text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+*.j2    text eol=lf
+*.py    text eol=lf
+*.json  text eol=lf
+Dockerfile text eol=lf
+SHA256SUMS text eol=lf
+# Manifestes de Calico copiés tels quels (network/calico/upstream) : pas comptés comme notre code
+network/calico/upstream/** linguist-vendored
+# Les scripts PowerShell gardent CRLF (Windows)
+*.ps1   text eol=crlf

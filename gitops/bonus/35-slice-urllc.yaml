@@ -1,0 +1,32 @@
+# Slice 2 URLLC côté radio (gNB + 2 UE) - Personne 1 (5G), phase 3
+# NON déployé tant que ce fichier est dans gitops/bonus/.
+# Activation = Pull Request qui le déplace dans gitops/apps/ (voir 5g-ran/README.md, étape 10),
+# APRÈS la PR du cœur 5G (5g-core/values-slice-urllc.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: slice-urllc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+    targetRevision: main
+    path: 5g-ran/slice-urllc
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: open5gs
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

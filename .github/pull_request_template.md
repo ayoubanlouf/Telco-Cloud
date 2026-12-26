@@ -1,15 +1,21 @@
-## Description
-<!-- Décrivez brièvement les changements apportés et l'étape / exigence associée (ex: EF-05, Étape 5) -->
+## Quoi ?
+<!-- Le changement en 1 ou 2 phrases -->
 
-## Dossier(s) concerné(s)
-- [ ] `5g-core/` / `5g-ran/` (Soufiane)
-- [ ] `network/` (Mohamed)
-- [ ] `infra/` (Hamza)
-- [ ] `gitops/` / `.github/` (Ayoub)
-- [ ] `monitoring/` (Amine)
-- [ ] `docs/`
+## Pourquoi ?
+<!-- Le besoin, le bug, ou l'étape du planning concernée -->
+
+## Domaine
+- [ ] 5G : cœur, RAN, slicing (Personne 1)
+- [ ] Réseau & Sécurité : CNI, pare-feu, routage (Personne 2)
+- [ ] Infra : Docker, k3d, scripts du labo (Personne 3)
+- [ ] DevOps : GitOps, CI (Personne 4)
+- [ ] Observabilité (Personne 5)
 
 ## Vérifications
-- [ ] Aucun secret, mot de passe ou `kubeconfig` ajouté
-- [ ] Versions des outils figées respectées
-- [ ] Testé localement sur VM Multipass
+- [ ] La CI est verte
+- [ ] Testé sur mon labo k3d (commande ou capture ci-dessous)
+- [ ] Si je modifie le « contrat d'interface » 5G (PLMN, slices, abonnés, ports, noms de services) : la Personne 2 a relu (le pare-feu en dépend)
+- [ ] Après le merge, je vérifie la synchronisation dans Argo CD
+
+## Preuve de test
+<!-- Sortie de commande, capture Grafana / Argo CD... -->

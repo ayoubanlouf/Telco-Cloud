@@ -1,0 +1,23 @@
+# Namespaces du projet - Personne 3
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: open5gs
+  labels:
+    # Le cœur 5G et UERANSIM ont besoin de privilèges réseau (interfaces TUN, NET_ADMIN)
+    pod-security.kubernetes.io/enforce: privileged
+    app.kubernetes.io/part-of: telco-cloud-5g
+  annotations:
+    # Sécurité : Argo CD ne supprimera JAMAIS ce namespace (même si ce fichier disparaît de Git)
+    argocd.argoproj.io/sync-options: Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    # node-exporter lit les métriques de la machine hôte (hostNetwork / hostPID)
+    pod-security.kubernetes.io/enforce: privileged
+    app.kubernetes.io/part-of: telco-cloud-5g
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false

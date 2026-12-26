@@ -1,0 +1,69 @@
+# Slice 2 (URLLC) côté cœur 5G - Personne 1 (phase 3)
+#
+# Activation = Pull Request qui ajoute ce fichier à la liste "valueFiles" de
+# gitops/apps/20-open5gs.yaml (voir 5g-ran/README.md, phase 3).
+#
+#   Slice 1 (eMBB)  : SST 1, SD 0x111111, DNN "internet", UE en 10.45.0.0/16, interface UPF ogstun
+#   Slice 2 (URLLC) : SST 2, SD 0x222222, DNN "urllc",    UE en 10.46.0.0/16, interface UPF ogstun2
+#
+# ⚠️ Helm REMPLACE les listes au lieu de les fusionner : chaque liste ci-dessous
+#    doit donc contenir le slice 1 ET le slice 2.
+
+amf:
+  config:
+    plmnList:
+      - plmn_id:
+          mcc: "999"
+          mnc: "70"
+        s_nssai:
+          - sst: 1
+            sd: "0x111111"
+          - sst: 2
+            sd: "0x222222"
+
+nssf:
+  config:
+    nsiList:
+      - uri: ""
+        sst: 1
+        sd: "0x111111"
+      - uri: ""
+        sst: 2
+        sd: "0x222222"
+
+smf:
+  config:
+    subnetList:
+      - subnet: 10.45.0.0/16
+        gateway: 10.45.0.1
+        dnn: internet
+      - subnet: 10.46.0.0/16
+        gateway: 10.46.0.1
+        dnn: urllc
+
+upf:
+  config:
+    subnetList:
+      - subnet: 10.45.0.0/16
+        gateway: 10.45.0.1
+        dnn: internet
+        dev: ogstun
+        mask: 16
+        createDev: true
+        enableNAT: true
+      - subnet: 10.46.0.0/16
+        gateway: 10.46.0.1
+        dnn: urllc
+        dev: ogstun2
+        mask: 16
+        createDev: true
+        enableNAT: true
+
+populate:
+  initCommands:
+    # Slice 1 (inchangé)
+    - open5gs-dbctl add_ue_with_slice 999700000000001 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA internet 1 111111
+    - open5gs-dbctl add_ue_with_slice 999700000000002 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA internet 1 111111
+    # Slice 2 : UE du déploiement 5g-ran/slice-urllc
+    - open5gs-dbctl add_ue_with_slice 999700000000011 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA urllc 2 222222
+    - open5gs-dbctl add_ue_with_slice 999700000000012 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA urllc 2 222222

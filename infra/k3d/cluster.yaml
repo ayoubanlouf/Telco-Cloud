@@ -1,0 +1,24 @@
+# Cluster k3s dans Docker, créé par k3d - Personne 3 (Infra)
+# CNI : flannel (défaut de k3s). Variante Calico : cluster-calico.yaml (Personne 2).
+# Utilisé par infra/k3d/lab.ps1 (Windows) et infra/k3d/lab.sh (Linux, macOS, WSL).
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: telco                       # le cluster s'appelle k3d-telco
+servers: 1
+agents: 1                           # 2e nœud : trafic entre nœuds visible ; lab.ps1 -Agents 0 si la RAM manque
+image: rancher/k3s:v1.35.11-k3s1    # version figée : la même sur tous les PC de l'équipe
+# API Kubernetes publiée seulement sur le PC (127.0.0.1), pas sur le Wi-Fi. kubectl l'appelle alors
+# par 127.0.0.1 : sans ça, k3d écrit host.docker.internal, que Docker Desktop lie à l'IP Wi-Fi du
+# moment, et kubectl perd le cluster dès que cette IP change.
+kubeAPI:
+  hostIP: "127.0.0.1"
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik      # pas d'Ingress : on économise de la RAM
+        nodeFilters:
+          - server:*
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

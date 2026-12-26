@@ -1,0 +1,59 @@
+# Configuration UERANSIM des UE du slice URLLC - Personne 1
+# Lancé avec "nr-ue -n 2" : 2 UE, IMSI 999700000000011 et 999700000000012
+# (abonnés créés par 5g-core/values-slice-urllc.yaml)
+supi: 'imsi-999700000000011'
+mcc: '999'
+mnc: '70'
+protectionScheme: 0
+homeNetworkPublicKey: '5a8d38864820197c3394b92613b20b91633cbd897119273bf8e4a6f4eec0a650'
+homeNetworkPublicKeyId: 1
+routingIndicator: '0000'
+
+# Clés de TEST identiques à celles de la base d'abonnés
+key: '465B5CE8B199B49FAA5F0A2EE238A6BC'
+op: 'E8ED289DEBA952E4283B54E88E6183CA'
+opType: 'OPC'
+amf: '8000'
+imei: '356938035643803'
+imeiSv: '4370816125816151'
+
+gnbSearchList:
+  - 127.0.0.1
+
+uacAic:
+  mps: false
+  mcs: false
+uacAcc:
+  normalClass: 0
+  class11: false
+  class12: false
+  class13: false
+  class14: false
+  class15: false
+
+# Session PDU demandée au démarrage : DNN "urllc" sur le slice 2
+sessions:
+  - type: 'IPv4'
+    apn: 'urllc'
+    slice:
+      sst: 2
+      sd: 0x222222
+
+configured-nssai:
+  - sst: 2
+    sd: 0x222222
+default-nssai:
+  - sst: 2
+    sd: 0x222222
+
+integrity:
+  IA1: true
+  IA2: true
+  IA3: true
+ciphering:
+  EA1: true
+  EA2: true
+  EA3: true
+integrityMaxRate:
+  uplink: 'full'
+  downlink: 'full'

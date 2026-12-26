@@ -1,0 +1,28 @@
+# Intégration avec Prometheus - Personnes 1 (relecture) et 5 (responsable)
+# Crée un ServiceMonitor par fonction réseau : Prometheus découvre et collecte
+# automatiquement les métriques de l'AMF, du SMF, de l'UPF et du PCF.
+#
+# ⚠️ Nécessite que kube-prometheus-stack soit installé (CRD ServiceMonitor).
+# C'est pourquoi ce fichier est séparé : il est utilisé par Argo CD sur le PC de démonstration,
+# mais PAS lors d'une installation manuelle dans un labo sans monitoring.
+
+amf:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+smf:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+upf:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+pcf:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true

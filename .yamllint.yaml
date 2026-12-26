@@ -1,0 +1,20 @@
+# Règles yamllint utilisées par la CI (GitHub Actions)
+extends: default
+
+rules:
+  line-length: disable
+  document-start: disable
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false        # autorise la clé "on:" des workflows GitHub
+  indentation:
+    spaces: 2
+    indent-sequences: whatever
+
+ignore: |
+  .git/
+  infra/plan-b-vm/vms/cloud-init.yaml
+  network/calico/upstream/

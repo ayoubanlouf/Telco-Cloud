@@ -1,0 +1,21 @@
+# Application racine (pattern « app of apps ») - Personne 4
+# Argo CD lit le dossier gitops/apps/ : chaque fichier = une application du projet.
+# Ajouter un fichier dans gitops/apps/ (par Pull Request) = déployer un nouveau composant.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+    targetRevision: main
+    path: gitops/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

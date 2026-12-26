@@ -1,31 +1,19 @@
-# Secrets & Kubernetes credentials (ENF-03 - NEVER commit these)
-*kubeconfig*
+# Fichiers d'accès au cluster : ne JAMAIS les pousser sur GitHub
 *.kubeconfig
-kubeconfig.yaml
-kubeconfig.yml
-.env
-.env.*
+k3s.yaml
+kubeconfig*
 *.pem
 *.key
-*.crt
-*.p12
-secrets/
 
-# Multipass / VM artifacts
-*.iso
-*.ova
-*.vdi
-*.vhdx
-*.qcow2
+# Python (exporter)
+__pycache__/
+*.pyc
+.venv/
+venv/
 
-# Ansible / Terraform / Helm temp
-*.retry
-.ansible/
-charts/*.tgz
-**/tmp/
-
-# OS & Editor
+# Divers
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+*.log

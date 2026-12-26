@@ -7,13 +7,12 @@
 # La phase active est détectée automatiquement :
 #   phase 0 : aucune règle | phase 1 : isolation du namespace | phase 2 : une règle par interface
 #
-# Usage : ./network/tests/test-firewall.sh         (namespace : open5gs, modifiable avec NS=...)
+# Usage : ./network/tests/test-firewall.sh
 set -uo pipefail
 
-NS="${NS:-open5gs}"
+NS=open5gs
 IMAGE="${IMAGE:-docker.io/library/bash:5.2}"
 # Script exécuté DANS le pod de test : $1 = hôte, $2 = port
-# shellcheck disable=SC2016
 PROBE='s=$(date +%s); timeout 4 bash -c "</dev/tcp/$1/$2" 2>/dev/null; r=$?; echo "rc=$r t=$(( $(date +%s) - s ))"'
 
 SBI="open5gs-amf-sbi.$NS.svc.cluster.local"
@@ -21,13 +20,6 @@ MONGO="open5gs-mongodb.$NS.svc.cluster.local"
 METRICS="open5gs-amf-metrics.$NS.svc.cluster.local"
 # Labels d'un UE, sans le label "instance" (sinon le ReplicaSet des vrais UE adopterait le pod)
 FAKE_UE="app.kubernetes.io/name=ueransim-gnb,app.kubernetes.io/component=ues"
-
-for n in "$NS" monitoring; do
-  if ! kubectl get namespace "$n" >/dev/null 2>&1; then
-    echo "Namespace « $n » absent : lancez d'abord  kubectl apply -k infra/k8s  (à la racine du repo)"
-    exit 1
-  fi
-done
 
 if kubectl -n "$NS" get networkpolicy default-deny-ingress >/dev/null 2>&1; then
   PHASE=2
@@ -62,9 +54,8 @@ from_tmp_pod() {
   if [ "$2" != "-" ]; then
     args+=("--labels=$2")
   fi
-  # </dev/null : sans lui, kubectl avale les commandes collées à la suite dans le terminal
   kubectl -n "$1" run "fwtest-$RANDOM" --rm -i --restart=Never --quiet --image="$IMAGE" \
-    "${args[@]}" --command -- bash -c "$PROBE" probe "$3" "$4" </dev/null
+    "${args[@]}" --command -- bash -c "$PROBE" probe "$3" "$4"
 }
 
 # check <description> <attendu phase 0> <phase 1> <phase 2> <commande...>

@@ -1,0 +1,43 @@
+# Cœur 5G Open5GS - Personne 1 (5G)
+# Chart Helm (registre OCI Gradiant) + nos valeurs (dossier 5g-core/ de ce repo)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: open5gs
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: open5gs
+  sources:
+    - repoURL: registry-1.docker.io/gradiantcharts   # registre OCI : pas de préfixe oci://
+      chart: open5gs
+      targetRevision: 2.4.1
+      helm:
+        releaseName: open5gs
+        valueFiles:
+          - $values/5g-core/values-open5gs.yaml
+          - $values/5g-core/values-metrics.yaml
+          # Phase 3 - slice URLLC (PR n°1, voir 5g-core/README.md étape 10) :
+          # - $values/5g-core/values-slice-urllc.yaml
+    - repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+      targetRevision: main
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true   # ServiceMonitor : CRD installée par l'app monitoring
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

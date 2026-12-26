@@ -1,0 +1,85 @@
+# Alertes du réseau 5G - Personne 5
+# Visibles dans Prometheus (onglet Alerts) et Alertmanager ; testées avec infra/scripts/chaos.sh
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: telco-5g-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: telco-cloud-5g
+spec:
+  groups:
+    - name: 5g-core
+      rules:
+        - alert: Open5gsNfDown
+          expr: kube_deployment_status_replicas_available{namespace="open5gs"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Fonction réseau {{ $labels.deployment }} indisponible"
+            description: "Le Deployment {{ $labels.deployment }} n'a plus aucun pod disponible depuis 1 minute."
+
+        - alert: Open5gsPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="open5gs"}[10m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "Le pod {{ $labels.pod }} redémarre en boucle"
+            description: "Plus de 2 redémarrages en 10 minutes : kubectl -n open5gs logs {{ $labels.pod }} --previous"
+
+        - alert: NoGnbConnected
+          expr: (sum(gnb) or vector(0)) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Aucune antenne (gNB) connectée à l'AMF"
+            description: "L'AMF ne voit plus aucun gNB depuis 2 minutes (panne AMF, SCTP, ou gNB arrêté)."
+
+        - alert: NoUeRegistered
+          expr: (sum(ran_ue) or vector(0)) == 0
+          for: 3m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Aucun téléphone (UE) connecté au réseau"
+            description: "L'AMF ne compte plus aucun UE depuis 3 minutes."
+
+    - name: 5g-experience-utilisateur
+      rules:
+        - alert: UeDataPlaneDown
+          expr: ue_probe_up == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Plus d'accès Internet pour l'UE {{ $labels.interface }}"
+            description: "Le ping via {{ $labels.interface }} (pod {{ $labels.ue_pod }}) échoue depuis 1 minute : plan usager (UPF) en panne ?"
+
+        - alert: UeHighLatency
+          expr: ue_probe_rtt_avg_ms > 100
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Latence élevée pour l'UE {{ $labels.interface }}"
+            description: "Latence moyenne {{ $value | printf \"%.1f\" }} ms vers {{ $labels.target }} (seuil : 100 ms)."
+
+        - alert: UePacketLoss
+          expr: ue_probe_packet_loss_ratio > 0.2
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Perte de paquets pour l'UE {{ $labels.interface }}"
+            description: "Plus de 20 % de paquets perdus vers {{ $labels.target }}."
+
+        - alert: UeProbeExporterDown
+          expr: up{job="ue-probe-exporter"} == 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "L'exporter de mesures UE ne répond plus"
+            description: "Prometheus n'arrive plus à collecter ue-probe-exporter : kubectl -n monitoring logs deploy/ue-probe-exporter"

@@ -1,0 +1,76 @@
+# gNB + UE du slice URLLC dans un même pod (ils partagent le réseau : lien radio sur 127.0.0.1)
+# Personne 1 - phase 3
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ueransim-urllc
+  labels:
+    app.kubernetes.io/name: ueransim-urllc
+    app.kubernetes.io/part-of: telco-cloud-5g
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ueransim-urllc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ueransim-urllc
+        # Même label que les UE du chart : l'exporter de la Personne 5 mesure aussi ce slice
+        app.kubernetes.io/component: ues
+        slice: urllc
+    spec:
+      containers:
+        - name: gnodeb
+          image: docker.io/gradiant/ueransim:3.2.6
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              AMF_IP="$(host -4 "${AMF_HOSTNAME}" | awk '/has address/ {print $NF; exit}')"
+              if [ -z "${AMF_IP}" ]; then echo "AMF ${AMF_HOSTNAME} introuvable (DNS)"; exit 1; fi
+              echo "AMF=${AMF_IP}  POD_IP=${POD_IP}"
+              sed -e "s/__AMF_IP__/${AMF_IP}/" -e "s/__POD_IP__/${POD_IP}/g" /config/gnb.yaml > /tmp/gnb.yaml
+              exec nr-gnb -c /tmp/gnb.yaml
+          env:
+            - name: AMF_HOSTNAME
+              value: open5gs-amf-ngap
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          volumeMounts:
+            - name: config
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+        - name: ues
+          image: docker.io/gradiant/ueransim:3.2.6
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              sleep 5   # laisse le gNB démarrer
+              exec nr-ue -c /config/ue.yaml -n 2
+          securityContext:
+            privileged: true          # création des interfaces TUN uesimtunX
+            capabilities:
+              add: ["NET_ADMIN"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: config
+          configMap:
+            name: ueransim-urllc-config

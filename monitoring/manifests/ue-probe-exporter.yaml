@@ -1,0 +1,142 @@
+# Exporter « expérience utilisateur » : latence, perte et débit vus par les UE - Personne 5
+# Code : monitoring/exporter/ ; image construite par la CI et publiée sur GHCR.
+#
+# Droits : l'exporter a seulement le droit de lister les pods du namespace open5gs
+# et d'y exécuter des commandes (équivalent de « kubectl exec ») pour lancer ping / iperf3.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ue-probe-exporter
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ue-probe-exec
+  namespace: open5gs
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ue-probe-exec
+  namespace: open5gs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ue-probe-exec
+subjects:
+  - kind: ServiceAccount
+    name: ue-probe-exporter
+    namespace: monitoring
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ue-probe-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: ue-probe-exporter
+    app.kubernetes.io/part-of: telco-cloud-5g
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ue-probe-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ue-probe-exporter
+    spec:
+      serviceAccountName: ue-probe-exporter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          # Remplacé automatiquement par gitops/set-repo-url.sh (ghcr.io/<votre-compte>/...)
+          image: ghcr.io/ayoubanlouf/ue-probe-exporter:latest
+          imagePullPolicy: Always
+          env:
+            - name: UE_NAMESPACE
+              value: open5gs
+            - name: UE_LABEL_SELECTOR
+              value: app.kubernetes.io/component=ues
+            - name: UE_CONTAINER
+              value: ues
+            - name: PING_TARGETS
+              value: "8.8.8.8"
+            - name: PING_COUNT
+              value: "5"
+            - name: PROBE_INTERVAL_SECONDS
+              value: "15"
+            - name: IPERF_SERVER
+              value: iperf3.monitoring.svc.cluster.local
+            - name: IPERF_EVERY_N_CYCLES
+              value: "8"            # un test de débit toutes les ~2 minutes
+            - name: IPERF_DURATION_SECONDS
+              value: "5"
+          ports:
+            - name: metrics
+              containerPort: 9200
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ue-probe-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: ue-probe-exporter
+spec:
+  selector:
+    app.kubernetes.io/name: ue-probe-exporter
+  ports:
+    - name: metrics
+      port: 9200
+      targetPort: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ue-probe-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: telco-cloud-5g
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ue-probe-exporter
+  endpoints:
+    - port: metrics
+      interval: 15s

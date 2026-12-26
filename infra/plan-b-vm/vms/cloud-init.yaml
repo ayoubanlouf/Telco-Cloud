@@ -1,0 +1,9 @@
+#cloud-config
+# Configuration initiale de chaque VM (exécutée au premier démarrage par Multipass)
+# Personne 3 - Infra
+package_update: true
+packages:
+  - git
+  - curl
+  - jq
+  - ansible

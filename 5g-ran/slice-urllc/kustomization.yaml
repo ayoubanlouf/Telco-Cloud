@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Slice 2 (URLLC) côté radio : 1 gNB dédié + 2 UE - Personne 1 (phase 3)
+# Déployé par l'application Argo CD gitops/bonus/35-slice-urllc.yaml
+namespace: open5gs
+resources:
+  - deployment.yaml
+configMapGenerator:
+  # Le suffixe (hash) ajouté au nom fait redémarrer les pods à chaque modification de la config
+  - name: ueransim-urllc-config
+    files:
+      - gnb.yaml
+      - ue.yaml

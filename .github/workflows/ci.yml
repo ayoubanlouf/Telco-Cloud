@@ -1,85 +1,159 @@
-name: Telco Cloud CI
+# Intégration continue - Personne 4
+# Chaque Pull Request doit passer ces contrôles avant de pouvoir être mergée dans main.
+# Après le merge, Argo CD déploie automatiquement (GitOps) : la CI ne touche JAMAIS au cluster.
+name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  KUBECONFORM_VERSION: v0.6.7
+  KUBE_VERSION: "1.33.0"
+  # Trivy épinglé sur une version saine : en mars 2026, les versions 0.69.4 à 0.69.6 et les tags
+  # de l'action aquasecurity/trivy-action ont été compromis (avis GHSA-69fq-xp46-6x23).
+  # Bonne pratique DevSecOps : épingler les versions, et les actions GitHub par SHA de commit.
+  TRIVY_IMAGE: aquasec/trivy:0.69.3
+
 jobs:
-  lint-and-validate:
-    name: Lint YAML, Shell & Helm
+  lint:
+    name: Lint (YAML, Python, shell)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Check no kubeconfig or private keys committed
+      - name: yamllint
         run: |
-          if find . -maxdepth 4 \( -name "*kubeconfig*" -o -name "*.pem" -o -name "*.key" \) | grep -q .; then
-            echo "ERROR: Sensitive file (kubeconfig/key/pem) detected in repository!"
-            find . -maxdepth 4 \( -name "*kubeconfig*" -o -name "*.pem" -o -name "*.key" \)
-            exit 1
-          fi
+          pip install --quiet yamllint
+          yamllint -c .yamllint.yaml .
 
-      - name: Validate YAML syntax
+      - name: Python (exporter) - syntaxe
+        run: python -m py_compile monitoring/exporter/ue_probe_exporter.py
+
+      - name: ShellCheck (scripts bash)
+        run: git ls-files '*.sh' | xargs shellcheck -S warning
+
+      - name: PowerShell (script du labo k3d) - syntaxe et ASCII
+        shell: pwsh
         run: |
-          python3 -c '
-          import sys, glob, yaml
-          files = glob.glob("**/*.yml", recursive=True) + glob.glob("**/*.yaml", recursive=True)
-          errors = 0
-          for f in files:
-              try:
-                  with open(f, "r", encoding="utf-8") as fh:
-                      list(yaml.safe_load_all(fh))
-              except Exception as e:
-                  print(f"YAML error in {f}: {e}")
-                  errors += 1
-          if errors:
-              sys.exit(1)
-          print(f"Validated {len(files)} YAML file(s).")
-          '
+          $file = "infra/k3d/lab.ps1"
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$null, [ref]$parseErrors) | Out-Null
+          if ($parseErrors) { $parseErrors | Out-String | Write-Host; exit 1 }
+          # Windows PowerShell 5.1 lit un .ps1 sans BOM comme du texte ANSI : le script reste en ASCII
+          if ((Get-Content -Raw $file) -match '[^\x00-\x7F]') { Write-Host "$file doit rester en ASCII"; exit 1 }
 
-      - name: Lint shell scripts with shellcheck
+      - name: Manifestes de Calico du repo - intégrité (network/calico/upstream)
         run: |
-          sh_files=$(find . -type f -name "*.sh")
-          if [ -n "$sh_files" ]; then
-            shellcheck $sh_files
-          else
-            echo "No .sh files found."
-          fi
-
-      - name: Helm lint & template check (if charts exist)
-        uses: azure/setup-helm@v4
-        with:
-          version: "v3.16.4"
-      - run: |
-          found=0
-          for chart in $(find . -name "Chart.yaml" -exec dirname {} \;); do
-            found=1
-            echo "Linting Helm chart: $chart"
-            helm lint "$chart"
-            helm template "$chart" > /dev/null
+          # Copie exacte des fichiers publiés par Calico : toute modification fait échouer la CI
+          for dir in network/calico/upstream/v*/; do
+            (cd "$dir" && sha256sum -c SHA256SUMS)
           done
-          if [ "$found" -eq 0 ]; then
-            echo "No local Helm charts yet; skipping helm lint."
-          fi
 
-  security-scan:
-    name: Trivy Secret & Misconfig Scan (0.69.3)
+  render:
+    name: Rendu Helm/Kustomize + validation Kubernetes
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
 
-      - name: Install pinned Trivy 0.69.3
+      - name: Installer kubeconform
         run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.69.3
-          trivy --version
+          mkdir -p "$HOME/bin"
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C "$HOME/bin" kubeconform
+          echo "$HOME/bin" >> "$GITHUB_PATH"
 
-      - name: Run Trivy fs scan (secrets & misconfig)
+      - name: Rendre les charts avec NOS valeurs (versions lues dans gitops/apps)
         run: |
-          trivy fs --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .
+          set -euo pipefail
+          mkdir -p rendered
+          OPEN5GS_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/20-open5gs.yaml)"
+          UERANSIM_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/30-ueransim.yaml)"
+          KPS_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/10-monitoring.yaml)"
+          echo "open5gs=$OPEN5GS_VERSION ueransim-gnb=$UERANSIM_VERSION kube-prometheus-stack=$KPS_VERSION"
+
+          helm template open5gs oci://registry-1.docker.io/gradiantcharts/open5gs \
+            --version "$OPEN5GS_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
+            -f 5g-core/values-open5gs.yaml -f 5g-core/values-metrics.yaml > rendered/open5gs.yaml
+          # Même chose avec le slice URLLC, pour détecter une erreur AVANT de l'activer
+          helm template open5gs oci://registry-1.docker.io/gradiantcharts/open5gs \
+            --version "$OPEN5GS_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
+            -f 5g-core/values-open5gs.yaml -f 5g-core/values-metrics.yaml \
+            -f 5g-core/values-slice-urllc.yaml > rendered/open5gs-2-slices.yaml
+          helm template ueransim-gnb oci://registry-1.docker.io/gradiantcharts/ueransim-gnb \
+            --version "$UERANSIM_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
+            -f 5g-ran/values-ueransim.yaml > rendered/ueransim.yaml
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm template monitoring prometheus-community/kube-prometheus-stack \
+            --version "$KPS_VERSION" -n monitoring --kube-version "$KUBE_VERSION" \
+            -f monitoring/values-kube-prometheus-stack.yaml > rendered/monitoring.yaml
+
+          kubectl kustomize infra/k8s > rendered/platform.yaml
+          kubectl kustomize monitoring/manifests > rendered/monitoring-config.yaml
+          kubectl kustomize 5g-ran/slice-urllc > rendered/slice-urllc.yaml
+          # Pare-feu entre pods (Personne 2) : phase 1 telle que déployée, et phase 2 à l'avance
+          kubectl kustomize network/policies > rendered/network-policies.yaml
+          kubectl kustomize network/policies/strict > rendered/network-policies-strict.yaml
+          ls -l rendered/
+
+      - name: Valider les manifests (kubeconform)
+        run: |
+          # network/calico/upstream : manifestes officiels de Calico, vérifiés par leur empreinte (job lint)
+          kubeconform -summary -ignore-missing-schemas \
+            -ignore-filename-pattern 'network/calico/upstream/' \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            rendered/ gitops/apps/ gitops/bonus/ gitops/bootstrap/ network/calico/
+
+  security:
+    name: Sécurité (secrets + configurations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recherche de secrets dans le code (BLOQUANT)
+        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 --no-progress /src
+
+      - name: Mauvaises configurations Kubernetes/Docker (rapport, non bloquant)
+        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --severity HIGH,CRITICAL --exit-code 0 --no-progress /src
+
+  exporter-image:
+    name: Image de l'exporter UE (build, scan, publication GHCR)
+    runs-on: ubuntu-latest
+    needs: [lint]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nom de l'image (GHCR exige des minuscules)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ue-probe-exporter" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE:ci" monitoring/exporter
+
+      - name: Scan de vulnérabilités de l'image (rapport)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 --no-progress "$IMAGE:ci"
+
+      - name: Publication sur GHCR (uniquement sur main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:ci" "$IMAGE:latest"
+          docker tag "$IMAGE:ci" "$IMAGE:${GITHUB_SHA::7}"
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA::7}"

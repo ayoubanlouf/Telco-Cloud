@@ -1,0 +1,14 @@
+# Déclare à Argo CD le registre OCI public des charts 5G de Gradiant - Personne 4
+# (aucun identifiant : le registre est public)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-gradiantcharts-oci
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  name: gradiantcharts
+  type: helm
+  url: registry-1.docker.io/gradiantcharts
+  enableOCI: "true"

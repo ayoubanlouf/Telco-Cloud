@@ -1,0 +1,21 @@
+# Généré par Ansible (infra/ansible/templates/k3s-config.yaml.j2) - ne pas modifier à la main
+{% set vpn_ip = hostvars[inventory_hostname]['ansible_' + k3s_node_ip_iface]['ipv4']['address'] if k3s_node_ip_iface else '' %}
+write-kubeconfig-mode: "0644"
+disable:
+  - traefik            # pas d'Ingress : on économise de la RAM
+tls-san:
+  - "{{ ansible_default_ipv4.address }}"
+{% if vpn_ip %}
+  - "{{ vpn_ip }}"
+{% endif %}
+{% for san in k3s_tls_san %}
+  - "{{ san }}"
+{% endfor %}
+{% if vpn_ip %}
+node-ip: "{{ vpn_ip }}"            # mode multi-PC : le nœud s'annonce avec son IP VPN
+{% endif %}
+{% if k3s_cni == 'calico' %}
+flannel-backend: "none"            # le CNI est Calico (network/calico)
+disable-network-policy: true       # les NetworkPolicies sont appliquées par Calico
+cluster-cidr: "10.42.0.0/16"
+{% endif %}

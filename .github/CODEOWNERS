@@ -1,19 +1,12 @@
-# Propriétaires par défaut (à compléter avec les @handles GitHub exacts de l'équipe)
-* @ayoubanlouf
-
-# Rôle 1 — 5G Core & Telecom (Soufiane)
-/5g-core/
-/5g-ran/
-
-# Rôle 2 — Networking & Security (Mohamed)
-/network/
-
-# Rôle 3 — Cloud Infrastructure (Hamza)
-/infra/
-
-# Rôle 4 — DevOps & GitOps (Ayoub)
-/gitops/
-/.github/
-
-# Rôle 5 — Observability & Reliability (Amine)
-/monitoring/
+# Responsables de chaque dossier : GitHub demande automatiquement leur relecture sur les PR.
+# Remplacez les pseudos par les vrais comptes GitHub de l'équipe, puis décommentez les lignes.
+#
+# /5g-core/                pseudo-personne-1
+# /5g-ran/                 pseudo-personne-1
+# /network/                pseudo-personne-2
+# /infra/                  pseudo-personne-3
+# /gitops/                 pseudo-personne-4
+# /.github/                pseudo-personne-4
+# /monitoring/             pseudo-personne-5
+#
+# (chaque pseudo doit être précédé du caractère arobase, ex. arobase + nom-du-compte)

@@ -1,0 +1,22 @@
+# Configuration UERANSIM du gNB dédié au slice URLLC - Personne 1
+# __AMF_IP__ et __POD_IP__ sont remplacés au démarrage du conteneur (voir deployment.yaml)
+mcc: '999'
+mnc: '70'
+
+nci: '0x000000200'   # identifiant de cellule DIFFÉRENT du gNB du chart (gNB ID 0x20 au lieu de 0x10)
+idLength: 32
+tac: 1
+
+linkIp: 127.0.0.1    # lien radio simulé : les UE sont dans le même pod
+ngapIp: __POD_IP__   # interface N2 (vers l'AMF)
+gtpIp: __POD_IP__    # interface N3 (vers l'UPF)
+
+amfConfigs:
+  - address: __AMF_IP__
+    port: 38412
+
+slices:
+  - sst: 2
+    sd: 0x222222
+
+ignoreStreamIds: true

@@ -1,0 +1,258 @@
+---
+# Playbook principal - Personne 3 (Infra)
+# Prépare les VM pour la 5G (SCTP, TUN, sysctl) et installe Kubernetes (k3s) + Helm.
+#
+# À lancer DEPUIS la VM k3s-server :
+#   cd ~/telco-cloud-5g/infra/ansible
+#   ansible-playbook site.yml
+#
+# Le playbook est idempotent : on peut le relancer sans risque.
+
+- name: 1. Préparer tous les nœuds pour la 5G
+  hosts: k3s_cluster
+  become: true
+  tasks:
+    - name: Installer les paquets de base
+      ansible.builtin.apt:
+        name: [curl, git, jq, iptables, lksctp-tools, iperf3]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Installer les modules noyau supplémentaires (SCTP s'y trouve sur certains noyaux Ubuntu)
+      ansible.builtin.apt:
+        name: "linux-modules-extra-{{ ansible_kernel }}"
+        state: present
+      failed_when: false   # le paquet n'existe pas pour tous les noyaux : on vérifie juste après
+
+    - name: Charger les modules sctp (interface N2 AMF<->gNB) et tun (tunnels UPF/UE)
+      ansible.builtin.command: "modprobe {{ item }}"
+      loop: [sctp, tun]
+      changed_when: false
+
+    - name: Charger sctp et tun automatiquement à chaque démarrage
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/5g.conf
+        content: |
+          sctp
+          tun
+        mode: "0644"
+
+    - name: Paramètres noyau (routage IP, limites inotify, swap utilisé en dernier recours)
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-5g-k8s.conf
+        content: |
+          net.ipv4.ip_forward = 1
+          fs.inotify.max_user_instances = 512
+          fs.inotify.max_user_watches = 524288
+          vm.swappiness = 10
+        mode: "0644"
+      notify: Recharger sysctl
+
+    - name: Fichier d'échange (swap), filet de sécurité pour les PC de 8 Go
+      when: swap_size_mb | int > 0
+      block:
+        - name: Créer /swapfile
+          ansible.builtin.command: "fallocate -l {{ swap_size_mb }}M /swapfile"
+          args:
+            creates: /swapfile
+          register: swapfile_created
+
+        - name: Protéger /swapfile
+          ansible.builtin.file:
+            path: /swapfile
+            mode: "0600"
+
+        - name: Formater /swapfile
+          ansible.builtin.command: mkswap /swapfile
+          when: swapfile_created is changed
+
+        - name: Lister les swaps actifs
+          ansible.builtin.command: swapon --show=NAME --noheadings
+          register: swap_active
+          changed_when: false
+
+        - name: Activer le swap maintenant
+          ansible.builtin.command: swapon /swapfile
+          when: "'/swapfile' not in swap_active.stdout"
+
+        - name: Activer le swap à chaque démarrage
+          ansible.builtin.lineinfile:
+            path: /etc/fstab
+            line: "/swapfile none swap sw 0 0"
+
+  handlers:
+    - name: Recharger sysctl
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+
+- name: 2. Installer le serveur k3s (control-plane)
+  hosts: server
+  become: true
+  tasks:
+    - name: Créer le dossier de configuration k3s
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+
+    - name: Écrire la configuration k3s
+      ansible.builtin.template:
+        src: templates/k3s-config.yaml.j2
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0644"
+      notify: Redémarrer k3s
+
+    - name: Télécharger le script d'installation officiel de k3s
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/bin/k3s-install.sh
+        mode: "0755"
+
+    - name: Installer k3s (serveur)
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh server
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+    - name: Calico (CNI), seulement si k3s_cni = calico (voir network/README.md)
+      when: k3s_cni == 'calico'
+      block:
+        - name: Calico - lire la version de Kubernetes (choix du fichier de CRD)
+          ansible.builtin.shell: set -o pipefail && k3s kubectl version -o json | jq -r '.serverVersion.minor' | tr -dc '0-9'
+          args:
+            executable: /bin/bash
+          register: k8s_minor
+          until: k8s_minor.rc == 0 and (k8s_minor.stdout | length) > 0
+          retries: 12
+          delay: 10
+          changed_when: false
+
+        # Manifestes de Calico lus dans le repo (network/calico/upstream) : aucun téléchargement depuis GitHub
+        - name: Calico - CRD projectcalico.org/v3
+          ansible.builtin.command: >-
+            k3s kubectl apply --server-side --force-conflicts -f
+            {{ playbook_dir }}/../../../network/calico/upstream/{{ calico_version }}/{{ calico_crd_file }}
+          vars:
+            calico_crd_file: "{{ 'v3_projectcalico_org.yaml' if (k8s_minor.stdout | int) >= 36 else 'v3_projectcalico_org-v1beta1.yaml' }}"
+          changed_when: true
+
+        - name: Calico - opérateur Tigera
+          ansible.builtin.command: >-
+            k3s kubectl apply --server-side --force-conflicts -f
+            {{ playbook_dir }}/../../../network/calico/upstream/{{ calico_version }}/tigera-operator.yaml
+          changed_when: true
+
+        - name: Calico - attendre l'opérateur
+          ansible.builtin.command: k3s kubectl -n tigera-operator rollout status deploy/tigera-operator --timeout=300s
+          changed_when: false
+
+        - name: Calico - configuration du réseau des pods (network/calico/custom-resources.yaml)
+          ansible.builtin.command: "k3s kubectl apply -f {{ playbook_dir }}/../../../network/calico/custom-resources.yaml"
+          register: calico_cr
+          until: calico_cr.rc == 0
+          retries: 6
+          delay: 10
+          changed_when: true
+
+    - name: Attendre que le nœud soit Ready
+      ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=60s
+      register: wait_nodes
+      until: wait_nodes.rc == 0
+      retries: 10
+      delay: 10
+      changed_when: false
+
+    - name: Lire le jeton qui permet aux agents de rejoindre le cluster
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: k3s_token_raw
+
+    - name: Mémoriser le jeton pour les agents
+      ansible.builtin.set_fact:
+        k3s_token: "{{ k3s_token_raw.content | b64decode | trim }}"
+
+    - name: Créer ~/.kube pour l'utilisateur {{ k8s_user }}
+      ansible.builtin.file:
+        path: "/home/{{ k8s_user }}/.kube"
+        state: directory
+        owner: "{{ k8s_user }}"
+        group: "{{ k8s_user }}"
+        mode: "0700"
+
+    - name: Copier le kubeconfig pour l'utilisateur {{ k8s_user }}
+      ansible.builtin.copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "/home/{{ k8s_user }}/.kube/config"
+        remote_src: true
+        owner: "{{ k8s_user }}"
+        group: "{{ k8s_user }}"
+        mode: "0600"
+
+    - name: Installer Helm 3
+      ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Alias et autocomplétion kubectl
+      ansible.builtin.blockinfile:
+        path: "/home/{{ k8s_user }}/.bashrc"
+        marker: "# {mark} TELCO-CLOUD-5G (Ansible)"
+        block: |
+          export KUBECONFIG=$HOME/.kube/config
+          alias k=kubectl
+          source <(kubectl completion bash)
+          complete -o default -F __start_kubectl k
+
+  handlers:
+    - name: Redémarrer k3s
+      ansible.builtin.systemd:
+        name: k3s
+        state: restarted
+      failed_when: false   # au tout premier passage, k3s n'est pas encore installé
+
+- name: 3. Joindre les agents k3s (workers)
+  hosts: agents
+  become: true
+  vars:
+    k3s_server_ip: "{{ hostvars[groups['server'][0]]['ansible_default_ipv4']['address'] }}"
+    k3s_join_token: "{{ hostvars[groups['server'][0]]['k3s_token'] }}"
+  tasks:
+    - name: Télécharger le script d'installation officiel de k3s
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/bin/k3s-install.sh
+        mode: "0755"
+
+    - name: Installer k3s (agent)
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        K3S_URL: "https://{{ k3s_server_ip }}:6443"
+        K3S_TOKEN: "{{ k3s_join_token }}"
+        INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+- name: 4. Vérification finale
+  hosts: server
+  become: true
+  tasks:
+    - name: Attendre que tous les nœuds soient Ready
+      ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=60s
+      register: wait_all
+      until: wait_all.rc == 0
+      retries: 10
+      delay: 10
+      changed_when: false
+
+    - name: Lister les nœuds
+      ansible.builtin.command: k3s kubectl get nodes -o wide
+      register: nodes
+      changed_when: false
+
+    - name: Résultat
+      ansible.builtin.debug:
+        msg: "{{ nodes.stdout_lines }}"

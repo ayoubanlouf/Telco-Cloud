@@ -1,0 +1,7 @@
+# Plafond de RAM de Docker Desktop (moteur WSL2) pour un PC de 8 Go - Personne 3
+# Copier ce fichier dans %USERPROFILE%\.wslconfig (PowerShell) :
+#   Copy-Item infra\k3d\wslconfig.example $env:USERPROFILE\.wslconfig
+# puis : wsl --shutdown, et redémarrer Docker Desktop.
+[wsl2]
+memory=5GB
+swap=4GB

@@ -1,0 +1,39 @@
+# Cluster k3s dans Docker pour Calico - Personne 2 (Réseau & Sécurité), avec la Personne 3
+# Identique à cluster.yaml, mais sans flannel ni contrôleur de NetworkPolicy de k3s :
+# Calico (network/calico/custom-resources.yaml) les remplace. Installé par lab.ps1 -Cni calico.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: telco
+servers: 1
+agents: 1
+image: rancher/k3s:v1.35.11-k3s1
+kubeAPI:
+  hostIP: "127.0.0.1"                         # API seulement sur le PC : voir cluster.yaml
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters:
+          - server:*
+      - arg: --flannel-backend=none           # le CNI sera Calico
+        nodeFilters:
+          - server:*
+      - arg: --disable-network-policy         # les NetworkPolicies sont appliquées par Calico
+        nodeFilters:
+          - server:*
+      - arg: --cluster-cidr=10.42.0.0/16      # = le pool d'adresses de Calico
+        nodeFilters:
+          - server:*
+      # Calico v3.33 installe des MutatingAdmissionPolicy (valeurs par défaut de ses objets). En
+      # Kubernetes 1.35, cette API est en bêta et désactivée : sans ces deux options, l'installation
+      # échoue (« no matches for kind MutatingAdmissionPolicy »). Inutiles à partir de 1.36 (API stable).
+      - arg: --kube-apiserver-arg=feature-gates=MutatingAdmissionPolicy=true
+        nodeFilters:
+          - server:*
+      - arg: --kube-apiserver-arg=runtime-config=admissionregistration.k8s.io/v1beta1=true
+        nodeFilters:
+          - server:*
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

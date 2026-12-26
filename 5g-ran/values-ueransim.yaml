@@ -1,0 +1,20 @@
+# Valeurs Helm de la RAN simulée - Personne 1
+# Chart : oci://registry-1.docker.io/gradiantcharts/ueransim-gnb  version 0.2.6  (UERANSIM 3.2.6)
+# Crée : 1 gNB (Deployment ueransim-gnb) + des UE (Deployment ueransim-gnb-ues)
+#
+# Ces valeurs DOIVENT correspondre à celles du cœur 5G (5g-core/values-open5gs.yaml) :
+#   PLMN 999/70, TAC 1, slice SST 1 / SD 0x111111, abonnés 999700000000001 et ...002
+
+amf:
+  hostname: open5gs-amf-ngap   # nom du Service Kubernetes de l'AMF (port NGAP 38412/SCTP)
+
+mcc: '999'
+mnc: '70'
+sst: 1
+sd: "0x111111"
+tac: '0001'
+
+ues:
+  enabled: true
+  count: 2                     # 2 UE -> interfaces uesimtun0 et uesimtun1
+  initialMSISDN: '0000000001'  # IMSI du 1er UE = 999 + 70 + 0000000001

@@ -1,0 +1,52 @@
+# Prometheus + Alertmanager + Grafana (kube-prometheus-stack) - Personne 5
+# Déployé en premier (vague -1) car il installe les CRD ServiceMonitor / PrometheusRule
+# utilisées par le cœur 5G et par monitoring-config.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 93.4.1
+      helm:
+        releaseName: monitoring
+        valueFiles:
+          - $values/monitoring/values-kube-prometheus-stack.yaml
+    - repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+      targetRevision: main
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true            # CRD trop volumineuses pour un "apply" classique
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m
+  # Les certificats des webhooks sont régénérés par l'opérateur : on ignore cette différence
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle

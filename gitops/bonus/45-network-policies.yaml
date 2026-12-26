@@ -1,0 +1,32 @@
+# Pare-feu entre pods du cœur 5G (NetworkPolicies) - Personne 2 (Réseau & Sécurité)
+# NON déployé tant que ce fichier est dans gitops/bonus/.
+# Activation (phase 2) = PR qui le déplace dans gitops/apps/, APRÈS les tests dans le labo de la Personne 2
+# (network/README.md, étapes 7 et 8). Phase 1 ou 2 : choisie dans network/policies/kustomization.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: network-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+    targetRevision: main
+    path: network/policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: open5gs
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

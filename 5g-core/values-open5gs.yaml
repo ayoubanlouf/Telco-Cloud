@@ -1,0 +1,84 @@
+# Valeurs Helm du cœur 5G - Personne 1
+# Chart : oci://registry-1.docker.io/gradiantcharts/open5gs  version 2.4.1  (Open5GS 2.8.0)
+# Base : tutoriel officiel Gradiant « Open5GS + UERANSIM » (5G SA, 1 slice)
+#
+# Paramètres radio (utilisés aussi par 5g-ran/ et par les règles réseau de network/) :
+#   PLMN = MCC 999 / MNC 70 (réseau de test)    TAC = 1
+#   Slice 1 (eMBB) = SST 1, SD 0x111111, DNN "internet", adresses UE 10.45.0.0/16
+
+# --- Pas de 4G (EPC) : on fait de la 5G Standalone uniquement ---
+hss:
+  enabled: false
+mme:
+  enabled: false
+pcrf:
+  enabled: false
+sgwc:
+  enabled: false
+sgwu:
+  enabled: false
+
+# --- AMF : « guichet d'accueil » des gNB (N2/NGAP en SCTP) et des téléphones ---
+amf:
+  config:
+    guamiList:
+      - plmn_id:
+          mcc: "999"
+          mnc: "70"
+        amf_id:
+          region: 2
+          set: 1
+    taiList:
+      - plmn_id:
+          mcc: "999"
+          mnc: "70"
+        tac: [1]
+    plmnList:
+      - plmn_id:
+          mcc: "999"
+          mnc: "70"
+        s_nssai:
+          - sst: 1
+            sd: "0x111111"
+  metrics:
+    enabled: true          # expose /metrics sur le port 9090
+
+# --- NSSF : choix du slice ---
+nssf:
+  config:
+    nsiList:
+      - uri: ""
+        sst: 1
+        sd: "0x111111"
+
+# --- SMF : sessions PDU (adresse IP des UE, choix de l'UPF) ---
+smf:
+  config:
+    pcrf:
+      enabled: false
+  metrics:
+    enabled: true
+
+# --- UPF : routeur du plan usager (tunnel GTP-U <-> Internet) ---
+upf:
+  metrics:
+    enabled: true
+
+# --- PCF : règles de qualité de service ---
+pcf:
+  metrics:
+    enabled: true
+
+# --- WebUI : gestion des abonnés (admin / 1423) ---
+webui:
+  ingress:
+    enabled: false         # pas d'Ingress dans notre cluster : accès par port-forward
+
+# --- Abonnés (cartes SIM) créés au démarrage ---
+# Format : open5gs-dbctl add_ue_with_slice <IMSI> <K> <OPc> <DNN> <SST> <SD>
+# IMSI = MCC(999) + MNC(70) + numéro ; les UE UERANSIM utilisent les mêmes K/OPc (valeurs de TEST).
+populate:
+  enabled: true
+  initCommands:
+    - open5gs-dbctl add_ue_with_slice 999700000000001 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA internet 1 111111
+    - open5gs-dbctl add_ue_with_slice 999700000000002 465B5CE8B199B49FAA5F0A2EE238A6BC E8ED289DEBA952E4283B54E88E6183CA internet 1 111111

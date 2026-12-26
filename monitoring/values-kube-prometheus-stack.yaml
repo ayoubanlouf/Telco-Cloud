@@ -1,0 +1,110 @@
+# Valeurs Helm de kube-prometheus-stack - Personne 5
+# Chart : prometheus-community/kube-prometheus-stack 93.4.1
+# Contient : Prometheus (collecte des métriques), Alertmanager (alertes), Grafana (tableaux de bord),
+#            kube-state-metrics (état des objets Kubernetes), node-exporter (CPU/RAM de la machine Docker).
+#
+# Réglé pour un PC de 8 Go (labo k3d dans Docker) : on ne garde que ce qui sert au projet.
+
+fullnameOverride: kps            # noms courts : services kps-prometheus et kps-alertmanager
+
+# --- k3s regroupe ces composants dans un seul binaire : on ne les collecte pas séparément
+#     (sinon : fausses alertes « TargetDown » en permanence) ---
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# --- Économie de RAM : les métriques de l'API Kubernetes sont une grosse partie des séries
+#     stockées par Prometheus et ne servent pas au projet ---
+kubeApiServer:
+  enabled: false
+kubelet:
+  serviceMonitor:
+    probes: false                # métriques des sondes liveness/readiness : inutiles ici
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d                # 2 jours d'historique suffisent pour le projet
+    retentionSize: 1GB
+    # Découvrir TOUS les ServiceMonitor / PodMonitor / règles du cluster,
+    # pas seulement ceux créés par ce chart (indispensable pour Open5GS et l'exporter UE)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+prometheus-node-exporter:
+  hostRootFsMount:
+    enabled: false   # k3d : la racine d'un nœud (un conteneur) n'est pas un montage partagé
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 128Mi
+
+grafana:
+  fullnameOverride: grafana      # service "grafana", secret "grafana" (mot de passe admin)
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      # Toute ConfigMap portant ce label devient un dashboard Grafana (voir monitoring/manifests)
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
