@@ -3,35 +3,37 @@
 # Responsable : Personne 3 - Infra
 #
 # Usage :
-#   LIGHT=1 ./create-vms.sh                          -> 1 VM 5 Go / 2 CPU  (PC 8 Go : tout le projet, mode léger)
-#   SERVER_MEMORY=4G SERVER_CPUS=2 ./create-vms.sh   -> VM perso pour UNE partie (cœur+RAN, ou monitoring)
-#   ./create-vms.sh                                  -> 1 VM 10 Go / 4 CPU (PC 16 Go)
-#   ./create-vms.sh 2                                -> 3 VM : 1 serveur + 2 agents (PC 32 Go)
+#   ./create-vms.sh                                  -> VM personnelle : 4 Go / 2 CPU / 20 Go (le plan de l'équipe, PC 8 Go)
+#   LIGHT=1 ./create-vms.sh                          -> 5 Go / 2 CPU / 30 Go (tout le projet sur un PC de 8 Go)
+#   SERVER_MEMORY=10G SERVER_CPUS=4 SERVER_DISK=40G ./create-vms.sh       (PC 16 Go)
+#   SERVER_MEMORY=10G SERVER_CPUS=4 SERVER_DISK=40G ./create-vms.sh 2     -> 1 serveur + 2 agents (PC 32 Go)
 set -euo pipefail
 
 AGENTS="${1:-0}"
 IMAGE="${IMAGE:-24.04}"
+# Au premier démarrage, cloud-init installe Ansible : plus long que les 5 minutes par défaut de Multipass
+TIMEOUT="${TIMEOUT:-1800}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "${LIGHT:-0}" = "1" ]; then
-  DEF_MEMORY=5G; DEF_CPUS=2; DEF_DISK=30G
+  DEF_MEMORY=5G; DEF_DISK=30G
 else
-  DEF_MEMORY=10G; DEF_CPUS=4; DEF_DISK=40G
+  DEF_MEMORY=4G; DEF_DISK=20G
 fi
 SERVER_MEMORY="${SERVER_MEMORY:-$DEF_MEMORY}"
-SERVER_CPUS="${SERVER_CPUS:-$DEF_CPUS}"
+SERVER_CPUS="${SERVER_CPUS:-2}"
 SERVER_DISK="${SERVER_DISK:-$DEF_DISK}"
 
-command -v multipass >/dev/null || { echo "Installez Multipass : https://multipass.run/install"; exit 1; }
+command -v multipass >/dev/null || { echo "Installez Multipass : https://canonical.com/multipass/install"; exit 1; }
 
-echo "==> Création de la VM k3s-server ($SERVER_CPUS CPU, $SERVER_MEMORY RAM, disque $SERVER_DISK)"
+echo "==> Création de la VM k3s-server ($SERVER_CPUS CPU, $SERVER_MEMORY RAM, disque $SERVER_DISK) : 5 à 15 minutes"
 multipass launch "$IMAGE" --name k3s-server --cpus "$SERVER_CPUS" --memory "$SERVER_MEMORY" \
-  --disk "$SERVER_DISK" --cloud-init "$HERE/cloud-init.yaml"
+  --disk "$SERVER_DISK" --timeout "$TIMEOUT" --cloud-init "$HERE/cloud-init.yaml"
 
 for ((i = 1; i <= AGENTS; i++)); do
   echo "==> Création de la VM k3s-agent-$i (2 CPU, 6 Go RAM)"
   multipass launch "$IMAGE" --name "k3s-agent-$i" --cpus 2 --memory 6G --disk 30G \
-    --cloud-init "$HERE/cloud-init.yaml"
+    --timeout "$TIMEOUT" --cloud-init "$HERE/cloud-init.yaml"
 done
 
 if [ "$AGENTS" -gt 0 ]; then
@@ -44,7 +46,7 @@ if [ "$AGENTS" -gt 0 ]; then
 fi
 
 echo
-echo "==> VM prêtes. Notez leurs adresses IP :"
+echo "==> VM prête :"
 multipass list
 echo
-echo "Étape suivante : multipass shell k3s-server   (puis infra/plan-b-vm/README.md)"
+echo "Étapes suivantes : infra/plan-b-vm/README.md (envoyer le projet dans la VM, puis lancer Ansible)"

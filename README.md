@@ -1,14 +1,14 @@
 # Telco Cloud 5G : cœur 5G cloud-native, automatisé en GitOps
 
-Un **réseau cœur 5G entièrement logiciel** (Open5GS), testé avec des antennes et téléphones simulés (UERANSIM), déployé sur **Kubernetes (k3s) lancé dans Docker par k3d**, sur nos PC, **piloté depuis Git** (GitHub Actions + Argo CD), **protégé par un pare-feu entre pods** (Calico), **surveillé en temps réel** (Prometheus + Grafana) et **capable de se réparer seul**.
+Un **réseau cœur 5G entièrement logiciel** (Open5GS), testé avec des antennes et téléphones simulés (UERANSIM), déployé sur **Kubernetes (k3s)** dans une **VM Ubuntu par personne**, puis sur un **cluster commun AWS EC2**, **piloté depuis Git** (GitHub Actions + Argo CD), **protégé par un pare-feu entre pods** (Calico), **surveillé en temps réel** (Prometheus + Grafana) et **capable de se réparer seul**.
 
 ## 🏗️ Architecture
 ```mermaid
 flowchart LR
-  dev([Équipe]) -->|Pull Request| gh[GitHub]
+  dev([Équipe : une VM Ubuntu par personne]) -->|Pull Request| gh[GitHub]
   gh -->|lint, rendu Helm, sécurité| ci[GitHub Actions]
   ci -->|image exporter| ghcr[(GHCR)]
-  subgraph lab[Docker Desktop : cluster k3s lancé par k3d, réseau des pods Calico]
+  subgraph lab[Cluster commun : k3s sur AWS EC2, réseau des pods Calico]
     argo[Argo CD] -->|déploie| core
     argo -->|déploie| ran
     argo -->|déploie| mon
@@ -32,71 +32,69 @@ flowchart LR
 ## 👥 Équipe : un rôle, un dossier, un guide
 | N° | Rôle | Dossier | Guide pas à pas |
 |---|---|---|---|
-| **1** | 5G Core & Telecom : cœur Open5GS, RAN UERANSIM, slicing | `5g-core/`, `5g-ran/` | [partie 1 : le cœur](5g-core/README.md), puis [partie 2 : la RAN](5g-ran/README.md) |
-| **2** | Networking & Security : SCTP dans Docker, CNI Calico, pare-feu, routage | `network/` | [network/README.md](network/README.md) |
-| **3** | Cloud Infrastructure : Docker, k3d, scripts du labo, pannes | `infra/` | [infra/README.md](infra/README.md) |
+| **1** | 5G Core & Telecom : cœur Open5GS, RAN UERANSIM, slicing, création de l'EC2 | `5g-core/`, `5g-ran/` | [partie 1 : le cœur](5g-core/README.md), puis [partie 2 : la RAN](5g-ran/README.md) |
+| **2** | Networking & Security : CNI Calico, SCTP, pare-feu, `ufw`, captures | `network/` | [network/README.md](network/README.md) |
+| **3** | Cloud Infrastructure : VM, Ansible, cluster commun, snapshots, pannes | `infra/` | [infra/README.md](infra/README.md) |
 | **4** | DevOps & GitOps : Git, CI, Argo CD | `gitops/`, `.github/` | [gitops/README.md](gitops/README.md) |
 | **5** | Observability & Reliability : Prometheus, Grafana, alertes | `monitoring/` | [monitoring/README.md](monitoring/README.md) |
 
-Qui tient quel rôle : voir le cahier des charges de l'équipe. Intégration, démo finale et questions du jury : [docs/integration-et-demo.md](docs/integration-et-demo.md). Modèle du rapport final (à remplir avant le 16 décembre) : [docs/rapport.md](docs/rapport.md).
+Installer sa VM (toute l'équipe) : [infra/plan-b-vm/README.md](infra/plan-b-vm/README.md). Intégration, démo finale et questions du jury : [docs/integration-et-demo.md](docs/integration-et-demo.md). Modèle du rapport final : [docs/rapport.md](docs/rapport.md).
 
-## 🚀 Jour 1 (jeudi 3 décembre) : l'ordre de démarrage
-1. **Personne 4 (le matin)** : crée le repo GitHub, lance `gitops/set-repo-url.sh`, pousse ce squelette (`gitops/README.md`, étape 1).
-2. **Tout le monde** : installe les outils (`infra/README.md`, phase 0 : Docker Desktop, k3d, kubectl, Helm, Git, Ubuntu pour WSL), clone le repo, lit **son** guide, puis lance `.\infra\k3d\lab.ps1 start`.
-3. **Personne 2** : fait le **test SCTP dans Docker** (`network/README.md`, phase 0). C'est la **porte n°1** : s'il échoue, l'équipe passe au plan B (VM) le jour même.
-4. **Personne 3** : aide chacun à démarrer son labo et choisit le **PC de démonstration** (celui qui a le plus de RAM).
-5. **Personnes 1 et 5** : installent leur partie à la main avec Helm dans leur labo, sans attendre.
-6. **Fin de journée** : point de 10 minutes (qui est bloqué ?).
+## 🧭 L'ordre des étapes
+Les numéros sont ceux des cartes Trello. Une étape commence quand la précédente du même bloc est finie ; à l'intérieur d'un bloc, chacun avance de son côté.
 
-## 📅 Planning : du jeudi 3 au vendredi 18 décembre 2026
-| | Objectif | P1 (5G) | P2 (réseau) | P3 (infra) | P4 (DevOps) | P5 (observabilité) |
-|---|---|---|---|---|---|---|
-| **Phase 1** (3-6 déc.) | **MVP : un UE ping Internet via la 5G** | Open5GS + UERANSIM (Helm à la main), `test-ue.sh` | Test SCTP dans Docker (3 déc.), Calico sur k3d, `-Cni calico` livré | Outils chez tous, labo k3d, PC de démonstration | Repo, protection de `main`, CI verte | Prometheus/Grafana, exporter en local |
-| **Phase 2** (7-9 déc.) | **Tout passe par Git** | Bascule Argo CD, flux d'enregistrement, plus d'UE | Pare-feu phase 1 (Argo CD), phase 2 dans son labo | Recréation chronométrée du labo | Argo CD sur le PC de démonstration, formation | Collecte Open5GS, dashboard, image de l'exporter |
-| **Phase 3** (10-13 déc.) | **Fonctions avancées + démos** | Slice URLLC, test de charge | Phase 2 active, trafic entre nœuds, démo sécurité | Scénarios de panne | Démos GitOps | Tests des alertes, chiffres de charge |
-| **Phase 4** (14-18 déc.) | **Gel le 14, rapport, répétitions** | Rapport | Rapport | Rapport | Rapport | Rapport |
+| Bloc | Étapes | Qui |
+|---|---|---|
+| **Mise en route** | 1 à 3 : outils (Git, VS Code, Multipass), repo, lecture de son guide | Tous |
+| **Chacun dans sa VM** | 5 : Calico, test SCTP, mini 5G | P2 |
+| | 6 : Open5GS + UERANSIM | P1 |
+| | 7 : Prometheus + Grafana | P5 |
+| | 8 : projet dans le repo, CI verte, `main` protégée | P4 |
+| 🚦 **Porte n°1** | 9 : le CNI est choisi (Calico, ou flannel) | P2, P4 |
+| **Cluster commun** | 9bis : créer l'EC2 ; 10 : l'installer avec Ansible | P1, P3 |
+| | 11 : la 5G et le monitoring dessus | Tous |
+| 🚦 **Porte n°2** | un UE ping Internet à travers la 5G, sur le cluster commun | Tous |
+| **Tout passe par Git** | 12 : Argo CD ; 13 : une PR par personne | P4, P1, P5 |
+| | 14 : dashboard et alertes ; 15 : UE par PR ; 16 : pare-feu phase 1 ; 17 : images et pannes à blanc | P5, P1, P2, P3 |
+| 🚦 **Porte n°3** | la checklist de [docs/integration-et-demo.md](docs/integration-et-demo.md) | Tous |
+| **Fonctions avancées** | 18 : slice URLLC et charge ; 19 : pare-feu phase 2, `ufw`, captures ; 20 : pannes mesurées ; 21 : démos GitOps | P1 et P5, P2, P3 et P5, P4 |
+| **Fin** | 22 : répétition générale ; 23 : gel ; 24 : rapport ; 25 : diapos ; 26 : dernière vérification | Tous |
 
-Jalons : **porte n°1** (jeudi 3 déc. : SCTP dans Docker), **porte n°2** (dimanche 6 déc. : MVP), **porte n°3** (mercredi 9 déc. : tout passe par Git), **répétition générale** (dimanche 13 déc.), soutenance (date à confirmer). Checklists : [docs/integration-et-demo.md](docs/integration-et-demo.md).
+## 🤔 À décider ensemble avant la porte n°1
+1. **Une seule version du cœur 5G** : celle de ce projet (namespace `open5gs`, PLMN 999/70) ou celle de la branche `feature/5g-core` (namespace `5g-core`, PLMN 001/01). Les tests, le pare-feu, le dashboard et les alertes sont écrits pour la première ([5g-core/README.md](5g-core/README.md)).
+2. **Une seule CI** : celle de ce projet remplace celle du repo à l'étape 8 ([gitops/README.md](gitops/README.md)).
 
 ## 📏 Règles d'équipe
-- `main` est protégée : **Pull Request + CI verte + 1 relecture**. Personne ne modifie le PC de démonstration à la main (Argo CD annule les modifications manuelles).
+- `main` est protégée : **Pull Request + CI verte + 1 relecture**. Après l'étape 12, personne ne modifie le cluster commun à la main (Argo CD annule les modifications manuelles).
 - **1 dossier = 1 responsable** ; on ne modifie pas le dossier d'un autre sans le prévenir.
 - Le **contrat d'interface 5G** (PLMN, slices, abonnés, ports, noms de services) est dans [5g-core/README.md](5g-core/README.md) ; il ne change que par une PR relue par la Personne 1 **et** la Personne 2 (le pare-feu en dépend).
-- **Jamais de secret ni de kubeconfig dans Git** (la CI bloque les secrets détectés).
+- **Jamais de secret, de clé `.pem` ni de kubeconfig dans Git** (la CI les bloque).
 - Un point de **10 minutes par jour** : fait, à faire, bloqué.
-- À partir du **14 décembre : plus aucune nouvelle fonctionnalité**, seulement des corrections.
-- Sous Windows : les scripts `.sh` se lancent dans **Git Bash**, les commandes interactives (`-it`) dans **PowerShell**.
+- L'EC2 est **arrêtée** quand personne ne travaille, pour garder des crédits.
+- Où taper les commandes : **PowerShell** pour `multipass`, **Git Bash** pour `git` et `ssh`, **la VM ou l'EC2** pour `kubectl`, `helm` et les scripts `.sh`.
 
-## 🧰 Versions utilisées (vérifiées en novembre et décembre 2026)
+## 🧰 Versions utilisées
 | Composant | Version |
 |---|---|
-| Docker Desktop | moteur WSL 2 (Windows 10 ou 11) |
-| k3d | **v5.9.0** |
-| Kubernetes | k3s **v1.35.11** (`rancher/k3s:v1.35.11-k3s1`, figé dans `infra/k3d/cluster*.yaml`) |
-| CNI | flannel (défaut de k3s) ou **Calico v3.33.1** (`lab.ps1 -Cni calico`, manifestes gardés dans `network/calico/upstream`) |
+| VM personnelle | Ubuntu **24.04 LTS**, créée par Multipass **1.17** ou plus récent |
+| Cluster commun | AWS EC2, Ubuntu **24.04 LTS** x86_64, 8 Go de RAM, 30 Go de disque |
+| Kubernetes | k3s, canal **stable** (v1.37 au moment de la vérification) |
+| CNI | **Calico v3.33.1** (manifestes gardés dans `network/calico/upstream`), ou flannel (défaut de k3s) |
 | Open5GS | chart Gradiant `open5gs` **2.4.1** (Open5GS 2.8.0, MongoDB 8.0) |
 | UERANSIM | chart Gradiant `ueransim-gnb` **0.2.6** (UERANSIM 3.2.6) |
 | Argo CD | **v3.6.2** |
 | kube-prometheus-stack | **93.4.1** |
-| Helm | 3 ou 4 (winget installe Helm 4) |
-| Trivy (CI) | **0.69.3** (version saine, voir `gitops/README.md`) |
+| Helm / Ansible | Helm 3 / paquet Ubuntu |
+| Trivy (CI) | **0.69.3** (version saine, voir [gitops/README.md](gitops/README.md)) |
 
-## 💻 Ressources nécessaires (PC de 8 Go : c'est possible)
-| Usage | PC de 8 Go | PC de 16 Go |
-|---|---|---|
-| Labo perso (sa partie) | Docker plafonné à 5 Go (`.wslconfig`) ; `-Agents 0` si la RAM manque | sans réglage particulier |
-| PC de démonstration (tout le projet) | possible en mode allégé, Docker plafonné à 5 Go | recommandé |
+## 💻 Travailler avec un PC de 8 Go
+1. **Une seule VM à la fois**, de 4 Go. Arrête-la quand tu ne t'en sers pas : `multipass stop k3s-server`.
+2. **N'installe que ta partie** dans ta VM. Tout le projet ensemble tourne sur l'EC2.
+3. Avant de démarrer la VM, ferme Docker Desktop, le navigateur et les jeux.
+4. Surveille la mémoire dans la VM : `free -h` et `kubectl top pods -A --sort-by=memory`.
 
-**Le PC de démonstration est celui de l'équipe qui a le plus de RAM.** Le repo est déjà allégé : Traefik désactivé, Prometheus sans les métriques de l'API Kubernetes et avec 2 jours d'historique, Argo CD sans Dex, notifications ni ApplicationSet. Estimation : 3 à 4 Go utilisés par Docker pour tout le projet, à confirmer avec `docker stats --no-stream` à la porte n°2.
+**Plan de secours** : si une VM ne tient vraiment pas sur ton PC, le même cluster existe dans Docker, avec k3d : [infra/k3d/README.md](infra/k3d/README.md).
 
-### Règles d'or avec un PC de 8 Go
-1. **Plafonnez la RAM de Docker** : copiez `infra/k3d/wslconfig.example` dans `%USERPROFILE%\.wslconfig` (5 Go + 4 Go de swap), puis `wsl --shutdown`.
-2. **Un seul cluster k3d à la fois** (`k3d cluster list`) ; arrêtez votre labo quand vous ne l'utilisez pas : `.\infra\k3d\lab.ps1 stop`.
-3. Lancez Docker Desktop et le labo **juste après le démarrage de Windows**, avant les autres applications.
-4. Fermez Teams, Discord, les jeux… et gardez peu d'onglets ouverts dans le navigateur.
-5. Surveillez la mémoire : `docker stats --no-stream` et `kubectl top pods -A --sort-by=memory`.
-6. En dehors des intégrations, chacun travaille sur **sa** partie dans son labo ; si la RAM manque, recréez-le avec `-Agents 0` (un seul nœud).
-
-**Plan B** si le SCTP ne passe pas dans Docker : une VM Ubuntu (Multipass + Ansible), voir [infra/plan-b-vm/README.md](infra/plan-b-vm/README.md).
+> **Ce qui a été vérifié** : les scripts, les manifestes et le rendu des charts, sur PC ; Calico et le SCTP entre pods, dans le labo Docker. L'installation complète dans une VM et sur l'EC2 se valide aux portes n°1 et n°2.
 
 Les valeurs d'abonnés (K/OPc) sont des **valeurs de test** publiques. Ne les utilisez jamais sur un vrai réseau.

@@ -1,5 +1,5 @@
 # gNB + UE du slice URLLC dans un même pod (ils partagent le réseau : lien radio sur 127.0.0.1)
-# Personne 1 - phase 3
+# Personne 1 - étape 18
 apiVersion: apps/v1
 kind: Deployment
 metadata:

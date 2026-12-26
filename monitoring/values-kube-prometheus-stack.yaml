@@ -1,9 +1,9 @@
 # Valeurs Helm de kube-prometheus-stack - Personne 5
 # Chart : prometheus-community/kube-prometheus-stack 93.4.1
 # Contient : Prometheus (collecte des métriques), Alertmanager (alertes), Grafana (tableaux de bord),
-#            kube-state-metrics (état des objets Kubernetes), node-exporter (CPU/RAM de la machine Docker).
+#            kube-state-metrics (état des objets Kubernetes), node-exporter (CPU/RAM de la machine).
 #
-# Réglé pour un PC de 8 Go (labo k3d dans Docker) : on ne garde que ce qui sert au projet.
+# Réglé pour une VM de 4 Go : on ne garde que ce qui sert au projet.
 
 fullnameOverride: kps            # noms courts : services kps-prometheus et kps-alertmanager
 
@@ -84,7 +84,7 @@ kube-state-metrics:
 
 prometheus-node-exporter:
   hostRootFsMount:
-    enabled: false   # k3d : la racine d'un nœud (un conteneur) n'est pas un montage partagé
+    enabled: false   # nécessaire dans Docker (k3d), sans effet gênant dans une VM
   resources:
     requests:
       cpu: 10m

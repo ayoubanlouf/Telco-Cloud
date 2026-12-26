@@ -27,6 +27,6 @@ done
 
 echo
 echo "Calico $VERSION copié dans network/calico/upstream/$VERSION. Reste à faire :"
-echo "  - remplacer l'ancienne version dans infra/k3d/lab.ps1 (-CalicoVersion), infra/k3d/lab.sh (CALICO_VERSION)"
-echo "    et infra/plan-b-vm/ansible/group_vars/all.yml (calico_version), puis supprimer l'ancien dossier ;"
-echo "  - recréer le labo Calico pour tester, puis ouvrir une Pull Request."
+echo "  - remplacer l'ancienne version dans infra/plan-b-vm/ansible/group_vars/all.yml (calico_version),"
+echo "    infra/k3d/lab.ps1 (-CalicoVersion) et infra/k3d/lab.sh (CALICO_VERSION), puis supprimer l'ancien dossier ;"
+echo "  - tester dans une VM neuve, puis ouvrir une Pull Request."

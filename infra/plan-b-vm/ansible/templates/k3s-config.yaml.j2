@@ -1,4 +1,4 @@
-# Généré par Ansible (infra/ansible/templates/k3s-config.yaml.j2) - ne pas modifier à la main
+# Généré par Ansible (infra/plan-b-vm/ansible/templates/k3s-config.yaml.j2) - ne pas modifier à la main
 {% set vpn_ip = hostvars[inventory_hostname]['ansible_' + k3s_node_ip_iface]['ipv4']['address'] if k3s_node_ip_iface else '' %}
 write-kubeconfig-mode: "0644"
 disable:

@@ -1,6 +1,6 @@
-# Slice 2 URLLC côté radio (gNB + 2 UE) - Personne 1 (5G), phase 3
+# Slice 2 URLLC côté radio (gNB + 2 UE) - Personne 1 (5G), étape 18
 # NON déployé tant que ce fichier est dans gitops/bonus/.
-# Activation = Pull Request qui le déplace dans gitops/apps/ (voir 5g-ran/README.md, étape 10),
+# Activation = Pull Request qui le déplace dans gitops/apps/ (voir 5g-ran/README.md, étape 18),
 # APRÈS la PR du cœur 5G (5g-core/values-slice-urllc.yaml).
 apiVersion: argoproj.io/v1alpha1
 kind: Application

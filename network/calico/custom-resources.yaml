@@ -1,7 +1,8 @@
 # Configuration de Calico (CNI du cluster) - Personne 2 (Réseau & Sécurité)
-# Appliquée par le script du labo : infra/k3d/lab.ps1 -Cni calico (lab.sh start --calico),
-# ou à la main :  kubectl apply -f network/calico/custom-resources.yaml
-# Version de Calico : -CalicoVersion (lab.ps1) / CALICO_VERSION (lab.sh) ; plan B : infra/plan-b-vm/ansible
+# Appliquée par Ansible quand k3s_cni vaut "calico" (infra/plan-b-vm/ansible), ou à la main :
+#   kubectl apply -f network/calico/custom-resources.yaml
+# Version de Calico : calico_version, dans infra/plan-b-vm/ansible/group_vars/all.yml
+# Le plan de secours Docker (infra/k3d) utilise ce même fichier.
 apiVersion: operator.tigera.io/v1
 kind: Installation
 metadata:
@@ -11,8 +12,9 @@ spec:
     bgp: Disabled                     # pas de BGP : tunnels VXLAN, plus simple en labo
     containerIPForwarding: Enabled    # l'UPF est un routeur : il doit relayer les paquets des UE
     nodeAddressAutodetectionV4:
-      kubernetes: NodeInternalIP      # IP du nœud déclarée par k3s : son IP sur le réseau Docker k3d-telco
-    # MTU détectée automatiquement : 1500 (réseau Docker) - 50 (VXLAN) = 1450
+      canReach: "8.8.8.8"             # l'interface qui mène à Internet, quel que soit son nom (eth0, enp0s3, ens5)
+      # Plusieurs machines reliées par un VPN : remplacez canReach par  kubernetes: NodeInternalIP
+    # MTU détectée automatiquement : celle de l'interface - 50 (VXLAN), soit 1450 si elle vaut 1500
     ipPools:
       - name: default-ipv4-ippool
         cidr: 10.42.0.0/16            # = cluster-cidr de k3s ; évite 192.168.x.x (box Wi-Fi)

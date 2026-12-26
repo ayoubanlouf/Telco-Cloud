@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Remplace les valeurs « CHANGE-ME » par l'adresse de VOTRE repo GitHub - Personne 4 (jour 1)
+# Remplace les valeurs « CHANGE-ME » par l'adresse de VOTRE repo GitHub - Personne 4 (une seule fois)
 # Usage (Git Bash sous Windows, ou Linux) :
 #   ./gitops/set-repo-url.sh https://github.com/mon-equipe/telco-cloud-5g.git
 set -euo pipefail

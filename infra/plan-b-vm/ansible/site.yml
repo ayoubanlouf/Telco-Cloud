@@ -1,12 +1,13 @@
 ---
 # Playbook principal - Personne 3 (Infra)
-# Prépare les VM pour la 5G (SCTP, TUN, sysctl) et installe Kubernetes (k3s) + Helm.
+# Prépare la machine pour la 5G (SCTP, TUN, sysctl, swap) et installe Kubernetes (k3s) + CNI + Helm.
+# Le même playbook sert à la VM personnelle (Multipass) et au cluster commun (AWS EC2, Ubuntu 24.04).
 #
-# À lancer DEPUIS la VM k3s-server :
-#   cd ~/telco-cloud-5g/infra/ansible
+# À lancer DANS la machine, depuis le dossier infra/plan-b-vm/ansible du projet :
 #   ansible-playbook site.yml
 #
-# Le playbook est idempotent : on peut le relancer sans risque.
+# Le playbook est idempotent : on peut le relancer sans risque, tant que k3s_cni (group_vars/all.yml)
+# ne change pas. Pour changer de CNI, il faut repartir d'une machine neuve.
 
 - name: 1. Préparer tous les nœuds pour la 5G
   hosts: k3s_cluster
@@ -14,7 +15,7 @@
   tasks:
     - name: Installer les paquets de base
       ansible.builtin.apt:
-        name: [curl, git, jq, iptables, lksctp-tools, iperf3]
+        name: [curl, git, jq, unzip, iptables, tcpdump, lksctp-tools, iperf3]
         state: present
         update_cache: true
         cache_valid_time: 3600
@@ -24,6 +25,14 @@
         name: "linux-modules-extra-{{ ansible_kernel }}"
         state: present
       failed_when: false   # le paquet n'existe pas pour tous les noyaux : on vérifie juste après
+
+    # Sans ce paquet, une mise à jour du noyau ferait perdre le SCTP au redémarrage suivant de l'EC2
+    - name: Sur AWS, installer aussi linux-modules-extra-aws, qui suit les mises à jour du noyau
+      ansible.builtin.apt:
+        name: linux-modules-extra-aws
+        state: present
+      when: "'aws' in ansible_kernel"
+      failed_when: false
 
     - name: Charger les modules sctp (interface N2 AMF<->gNB) et tun (tunnels UPF/UE)
       ansible.builtin.command: "modprobe {{ item }}"
@@ -192,8 +201,9 @@
         mode: "0600"
 
     - name: Installer Helm 3
-      ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      ansible.builtin.shell: set -o pipefail && curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
       args:
+        executable: /bin/bash
         creates: /usr/local/bin/helm
 
     - name: Alias et autocomplétion kubectl

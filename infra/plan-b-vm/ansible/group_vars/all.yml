@@ -7,21 +7,22 @@ k3s_version: ""
 
 # Adresses supplémentaires acceptées par le certificat de l'API Kubernetes
 # (ex. IP Tailscale de la VM pour que les coéquipiers accèdent au cluster à distance).
-# L'IP principale de la VM est ajoutée automatiquement.
+# L'IP principale de la machine est ajoutée automatiquement.
 k3s_tls_san: []
 #  - 100.101.102.103
 
-# Utilisateur Linux de la VM (Multipass crée "ubuntu")
+# Utilisateur Linux de la machine ("ubuntu" avec Multipass comme sur l'image Ubuntu d'AWS)
 k8s_user: ubuntu
 
-# Fichier d'échange (swap) dans la VM, en Mo : filet de sécurité quand la RAM est juste
-# (PC de 8 Go). k3s accepte le swap ; mettez 0 pour ne pas en créer.
+# Fichier d'échange (swap), en Mo : filet de sécurité quand la RAM est juste (VM de 4 Go,
+# t3.medium). k3s accepte le swap ; mettez 0 pour ne pas en créer.
 swap_size_mb: 2048
 
 # --- Réseau : variables de la Personne 2 (Réseau & Sécurité), voir network/README.md ---
 # CNI du cluster : "flannel" (défaut de k3s) ou "calico" (pare-feu par protocole, Whisker).
+# C'est la ligne de la porte n°1 : la Personne 2 la passe à "calico" par Pull Request si son test SCTP réussit.
 # Le CNI se choisit AVANT de construire le cluster : en changer oblige à le reconstruire.
-k3s_cni: flannel
+k3s_cni: calico
 # Version de Calico : ses manifestes doivent être dans network/calico/upstream/<version> (voir son README)
 calico_version: v3.33.1
 # Mode multi-PC : interface VPN dont l'IP sert d'adresse au nœud (ex. "tailscale0"), vide sinon

@@ -1,15 +1,29 @@
-# Fichiers d'accès au cluster : ne JAMAIS les pousser sur GitHub
-*.kubeconfig
+# Fichiers d'accès au cluster et secrets : ne JAMAIS les pousser sur GitHub
+*kubeconfig*
 k3s.yaml
-kubeconfig*
 *.pem
 *.key
+*.crt
+*.p12
+.env
+.env.*
+secrets/
 
 # Python (exporter)
 __pycache__/
 *.pyc
 .venv/
 venv/
+
+# VM, Ansible, Helm
+*.iso
+*.ova
+*.vdi
+*.vhdx
+*.qcow2
+*.retry
+.ansible/
+charts/*.tgz
 
 # Divers
 .DS_Store

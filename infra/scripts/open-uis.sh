@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# Ouvre toutes les interfaces web du projet sur ce PC - Personne 3
-# À lancer dans Git Bash (Windows) ou un terminal Linux, labo k3d démarré. Ctrl+C ferme tout.
-# Plan B (VM) : lancez-le DANS la VM avec ADDRESS=0.0.0.0 et ouvrez les pages avec l'IP de la VM.
+# Ouvre toutes les interfaces web du projet - Personne 3. Ctrl+C ferme tout.
+#
+#   Cluster commun (EC2) : ./infra/scripts/open-uis.sh sur l'EC2, puis http://localhost:... sur votre PC.
+#                          Les pages passent par les tunnels SSH (infra/README.md, « Se connecter »).
+#   VM personnelle       : ADDRESS=0.0.0.0 ./infra/scripts/open-uis.sh dans la VM,
+#                          puis les adresses affichées, qui contiennent l'IP de la VM.
 set -uo pipefail
 
 ADDRESS="${ADDRESS:-127.0.0.1}"
 HOST="localhost"
-if [ "$ADDRESS" != "127.0.0.1" ]; then HOST="<IP-de-la-VM>"; fi
+if [ "$ADDRESS" != "127.0.0.1" ]; then
+  HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  HOST="${HOST:-<IP-de-la-VM>}"
+fi
 PIDS=()
 
 forward() { # forward <namespace> <service> <port_local:port_service>
