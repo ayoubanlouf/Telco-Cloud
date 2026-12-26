@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installe Argo CD et démarre le GitOps (pattern « app of apps ») - Personne 4
-# À lancer dans Git Bash (ou un terminal Linux), labo k3d démarré, depuis la racine du repo :
+# À lancer sur le cluster commun (EC2), depuis la racine du repo :
 #   ./gitops/bootstrap/install-argocd.sh
 set -euo pipefail
 
@@ -39,7 +39,7 @@ PASSWORD="$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath
 cat <<EOF
 
 ✅ Argo CD est installé et déploie maintenant tout le contenu de gitops/apps/.
-   Interface    : ./infra/scripts/open-uis.sh  puis  https://localhost:8080
+   Interface    : ./infra/scripts/open-uis.sh  puis  https://localhost:8080  (par le tunnel SSH)
    Identifiant  : admin
    Mot de passe : ${PASSWORD}
    (changez-le dans l'interface : User Info > Update password)

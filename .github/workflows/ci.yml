@@ -38,15 +38,18 @@ jobs:
       - name: ShellCheck (scripts bash)
         run: git ls-files '*.sh' | xargs shellcheck -S warning
 
-      - name: PowerShell (script du labo k3d) - syntaxe et ASCII
+      - name: Scripts PowerShell (création de la VM, labo k3d) - syntaxe et ASCII
         shell: pwsh
         run: |
-          $file = "infra/k3d/lab.ps1"
-          $parseErrors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$null, [ref]$parseErrors) | Out-Null
-          if ($parseErrors) { $parseErrors | Out-String | Write-Host; exit 1 }
-          # Windows PowerShell 5.1 lit un .ps1 sans BOM comme du texte ANSI : le script reste en ASCII
-          if ((Get-Content -Raw $file) -match '[^\x00-\x7F]') { Write-Host "$file doit rester en ASCII"; exit 1 }
+          $bad = $false
+          foreach ($file in (git ls-files '*.ps1')) {
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$null, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) { Write-Host "$file :"; $parseErrors | Out-String | Write-Host; $bad = $true }
+            # Windows PowerShell 5.1 lit un .ps1 sans BOM comme du texte ANSI : ces scripts restent en ASCII
+            if ((Get-Content -Raw $file) -match '[^\x00-\x7F]') { Write-Host "$file doit rester en ASCII"; $bad = $true }
+          }
+          if ($bad) { exit 1 }
 
       - name: Manifestes de Calico du repo - intégrité (network/calico/upstream)
         run: |
@@ -109,7 +112,7 @@ jobs:
             -ignore-filename-pattern 'network/calico/upstream/' \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            rendered/ gitops/apps/ gitops/bonus/ gitops/bootstrap/ network/calico/
+            rendered/ gitops/ network/calico/   # gitops/bonus/ disparaît quand tous ses fichiers sont activés
 
   security:
     name: Sécurité (secrets + configurations)
@@ -117,11 +120,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Aucun kubeconfig ni clé privée dans le repo (BLOQUANT)
+        run: |
+          if git ls-files | grep -Ei 'kubeconfig|\.(pem|key)$|(^|/)k3s\.yaml$'; then
+            echo "Fichier d'accès au cluster ou clé privée (ci-dessus) : retirez-le du repo."
+            exit 1
+          fi
+
       - name: Recherche de secrets dans le code (BLOQUANT)
         run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 --no-progress /src
 
       - name: Mauvaises configurations Kubernetes/Docker (rapport, non bloquant)
-        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --severity HIGH,CRITICAL --exit-code 0 --no-progress /src
+        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --severity HIGH,CRITICAL --exit-code 0 /src
 
   exporter-image:
     name: Image de l'exporter UE (build, scan, publication GHCR)

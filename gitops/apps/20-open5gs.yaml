@@ -23,7 +23,7 @@ spec:
         valueFiles:
           - $values/5g-core/values-open5gs.yaml
           - $values/5g-core/values-metrics.yaml
-          # Phase 3 - slice URLLC (PR n°1, voir 5g-core/README.md étape 10) :
+          # Étape 18 - slice URLLC (PR n°1, voir 5g-core/README.md) :
           # - $values/5g-core/values-slice-urllc.yaml
     - repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
       targetRevision: main

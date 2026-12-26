@@ -6,4 +6,5 @@ packages:
   - git
   - curl
   - jq
+  - unzip
   - ansible

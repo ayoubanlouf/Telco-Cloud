@@ -4,7 +4,7 @@
 #
 # Usage :
 #   ./test-ue.sh                    # UE du slice 1 (Deployment ueransim-gnb-ues)
-#   ./test-ue.sh ueransim-urllc     # UE du slice 2 (phase 3)
+#   ./test-ue.sh ueransim-urllc     # UE du slice 2 (étape 18)
 set -uo pipefail
 
 NS="${NS:-open5gs}"
@@ -22,7 +22,8 @@ fi
 UE_EXEC=(kubectl -n "$NS" exec "deploy/$UE_DEPLOY" -c ues --)
 
 echo "== 1. Le gNB est-il connecté à l'AMF (NG Setup) ?"
-if kubectl -n "$NS" logs "${GNB_LOGS[@]}" --tail=-1 2>/dev/null | grep -q "NG Setup procedure is successful"; then
+# (grep lit tout le journal : avec « grep -q » et pipefail, le contrôle échouait parfois à tort)
+if kubectl -n "$NS" logs "${GNB_LOGS[@]}" --tail=-1 2>/dev/null | grep "NG Setup procedure is successful" >/dev/null; then
   ok "NG Setup réussi"
 else
   ko "pas de NG Setup réussi : AMF démarré ? module SCTP chargé ? (infra/README.md)"

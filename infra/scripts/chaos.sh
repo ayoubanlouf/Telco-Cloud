@@ -43,11 +43,20 @@ new_pod_ready() { # vrai si un pod du Deployment $1, absent de OLD_PODS, est pr�
   return 1
 }
 
+gnb_address_ok() { # vrai quand le DNS du cluster ne donne plus que l'adresse de la nouvelle antenne
+  local pod_ip dns_ip
+  pod_ip="$(kubectl -n "$NS" get pods -l app.kubernetes.io/name=ueransim-gnb,app.kubernetes.io/component=gnb \
+    -o jsonpath='{.items[*].status.podIP}' 2>/dev/null)" || return 1
+  dns_ip="$(kubectl -n "$NS" exec deploy/ueransim-gnb -- getent ahostsv4 ueransim-gnb 2>/dev/null \
+    | awk '{print $1}' | sort -u | xargs)" || return 1
+  [[ "$pod_ip" =~ ^[0-9.]+$ ]] && [ "$pod_ip" = "$dns_ip" ]   # une seule antenne, une seule adresse
+}
+
 ue_ping_ok() { # vrai si les UE du slice 1 joignent Internet à travers le tunnel 5G
   kubectl -n "$NS" exec deploy/ueransim-gnb-ues -c ues -- ping -I uesimtun0 -c 1 -W 2 "$TARGET" >/dev/null 2>&1
 }
 
-wait_until() { # wait_until "<ce qui revient>" <test> : attend que le test réussisse, affiche le temps depuis START
+wait_for() { # wait_for "<ce qui revient>" <test> : attend que le test réussisse (échec après TIMEOUT)
   local what="$1"
   shift
   until "$@"; do
@@ -57,7 +66,11 @@ wait_until() { # wait_until "<ce qui revient>" <test> : attend que le test réus
     fi
     sleep 1
   done
-  echo ">> ⏱️  $what en $((SECONDS - START)) s (à noter dans docs/rapport.md, section 3.3)"
+}
+
+wait_until() { # comme wait_for, puis affiche le temps écoulé depuis START
+  wait_for "$@"
+  echo ">> ⏱️  $1 en $((SECONDS - START)) s (à noter dans docs/rapport.md, section 3.3)"
 }
 
 case "${1:-}" in
@@ -80,7 +93,13 @@ case "${1:-}" in
     ;;
   recover-ran)
     START=$SECONDS
-    kubectl -n "$NS" rollout restart deploy/ueransim-gnb deploy/ueransim-gnb-ues
+    # Un téléphone demande l'adresse de l'antenne une seule fois, à son démarrage. On remplace donc d'abord
+    # l'antenne, puis les téléphones quand le DNS est à jour (cache de 30 s au plus). Redémarrés ensemble,
+    # ils s'accrochaient parfois à l'ancienne antenne : le ping revenait, puis se coupait 30 s plus tard.
+    kubectl -n "$NS" delete pod --grace-period=1 -l app.kubernetes.io/name=ueransim-gnb,app.kubernetes.io/component=gnb
+    kubectl -n "$NS" rollout status deploy/ueransim-gnb --timeout="${TIMEOUT}s"
+    wait_for "Nouvelle antenne joignable" gnb_address_ok
+    kubectl -n "$NS" delete pod --grace-period=1 -l app.kubernetes.io/name=ueransim-gnb,app.kubernetes.io/component=ues
     if kubectl -n "$NS" get deploy ueransim-urllc >/dev/null 2>&1; then
       kubectl -n "$NS" rollout restart deploy/ueransim-urllc
     fi

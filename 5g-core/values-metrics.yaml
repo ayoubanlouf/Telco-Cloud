@@ -3,8 +3,8 @@
 # automatiquement les métriques de l'AMF, du SMF, de l'UPF et du PCF.
 #
 # ⚠️ Nécessite que kube-prometheus-stack soit installé (CRD ServiceMonitor).
-# C'est pourquoi ce fichier est séparé : il est utilisé par Argo CD sur le PC de démonstration,
-# mais PAS lors d'une installation manuelle dans un labo sans monitoring.
+# C'est pourquoi ce fichier est séparé : il est utilisé par Argo CD sur le cluster commun,
+# mais PAS lors d'une installation manuelle dans une VM sans monitoring.
 
 amf:
   metrics:

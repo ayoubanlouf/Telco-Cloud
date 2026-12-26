@@ -26,7 +26,8 @@ fi
 
 echo
 echo "== 3. Le SMF est-il associé à l'UPF (PFCP, interface N4) ?"
-if kubectl -n "$NS" logs deploy/open5gs-smf --tail=-1 2>/dev/null | grep -q "PFCP associated"; then
+# (grep lit tout le journal : avec « grep -q » et pipefail, le contrôle échouait parfois à tort)
+if kubectl -n "$NS" logs deploy/open5gs-smf --tail=-1 2>/dev/null | grep "PFCP associated" >/dev/null; then
   ok "association PFCP SMF <-> UPF établie"
 else
   ko "pas d'association PFCP : vérifiez les logs de open5gs-smf et open5gs-upf"

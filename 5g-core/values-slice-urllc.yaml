@@ -1,7 +1,7 @@
-# Slice 2 (URLLC) côté cœur 5G - Personne 1 (phase 3)
+# Slice 2 (URLLC) côté cœur 5G - Personne 1 (étape 18)
 #
 # Activation = Pull Request qui ajoute ce fichier à la liste "valueFiles" de
-# gitops/apps/20-open5gs.yaml (voir 5g-ran/README.md, phase 3).
+# gitops/apps/20-open5gs.yaml (voir 5g-core/README.md, étape 18).
 #
 #   Slice 1 (eMBB)  : SST 1, SD 0x111111, DNN "internet", UE en 10.45.0.0/16, interface UPF ogstun
 #   Slice 2 (URLLC) : SST 2, SD 0x222222, DNN "urllc",    UE en 10.46.0.0/16, interface UPF ogstun2
