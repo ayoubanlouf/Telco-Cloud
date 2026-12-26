@@ -121,7 +121,7 @@ jobs:
         run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 --no-progress /src
 
       - name: Mauvaises configurations Kubernetes/Docker (rapport, non bloquant)
-        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --severity HIGH,CRITICAL --exit-code 0 --no-progress /src
+        run: docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --severity HIGH,CRITICAL --exit-code 0 /src
 
   exporter-image:
     name: Image de l'exporter UE (build, scan, publication GHCR)
