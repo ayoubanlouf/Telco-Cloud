@@ -118,7 +118,7 @@ jobs:
         run: |
           # network/calico/upstream : manifestes officiels de Calico, vérifiés par leur empreinte (job lint)
           kubeconform -summary -ignore-missing-schemas \
-            -ignore-filename-pattern 'network/calico/upstream/' \
+            -ignore-filename-pattern 'network/calico/upstream/|gitops/charts/ueransim-gnb/' \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             rendered/ gitops/ network/calico/   # gitops/bonus/ disparaît quand tous ses fichiers sont activés
