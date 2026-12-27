@@ -18,3 +18,5 @@ ignore: |
   .git/
   infra/plan-b-vm/vms/cloud-init.yaml
   network/calico/upstream/
+  gitops/charts/ueransim-gnb/templates/
+  gitops/charts/ueransim-gnb/resources/

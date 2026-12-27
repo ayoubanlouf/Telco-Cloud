@@ -1,4 +1,4 @@
-# RAN simulée UERANSIM (gNB + UE du slice 1) - Personne 1 (5G)
+# UERANSIM gNB + UE - chart Gradiant corrigé pour le Deployment HPA
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,9 +14,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: open5gs
   sources:
-    - repoURL: registry-1.docker.io/gradiantcharts
-      chart: ueransim-gnb
-      targetRevision: 0.2.6
+    - repoURL: https://github.com/ayoubanlouf/Telco-Cloud.git
+      targetRevision: main
+      path: gitops/charts/ueransim-gnb
       helm:
         releaseName: ueransim-gnb
         valueFiles:

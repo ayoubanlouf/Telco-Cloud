@@ -77,9 +77,10 @@ jobs:
           set -euo pipefail
           mkdir -p rendered
           OPEN5GS_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/20-open5gs.yaml)"
-          UERANSIM_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/30-ueransim.yaml)"
+          UERANSIM_PATH="$(yq -r '.spec.sources[0].path // ""' gitops/apps/30-ueransim.yaml)"
+          UERANSIM_VERSION="$(yq -r '.spec.sources[0].targetRevision // ""' gitops/apps/30-ueransim.yaml)"
           KPS_VERSION="$(yq '.spec.sources[0].targetRevision' gitops/apps/10-monitoring.yaml)"
-          echo "open5gs=$OPEN5GS_VERSION ueransim-gnb=$UERANSIM_VERSION kube-prometheus-stack=$KPS_VERSION"
+          echo "open5gs=$OPEN5GS_VERSION ueransim-path=${UERANSIM_PATH:-OCI} ueransim-version=$UERANSIM_VERSION kube-prometheus-stack=$KPS_VERSION"
 
           helm template open5gs oci://registry-1.docker.io/gradiantcharts/open5gs \
             --version "$OPEN5GS_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
@@ -89,9 +90,17 @@ jobs:
             --version "$OPEN5GS_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
             -f 5g-core/values-open5gs.yaml -f 5g-core/values-metrics.yaml \
             -f 5g-core/values-slice-urllc.yaml > rendered/open5gs-2-slices.yaml
-          helm template ueransim-gnb oci://registry-1.docker.io/gradiantcharts/ueransim-gnb \
-            --version "$UERANSIM_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
-            -f 5g-ran/values-ueransim.yaml > rendered/ueransim.yaml
+          if [[ -n "$UERANSIM_PATH" ]]; then
+            echo "Rendu du chart UERANSIM local : $UERANSIM_PATH"
+            helm template ueransim-gnb "$UERANSIM_PATH" \
+              -n open5gs --kube-version "$KUBE_VERSION" \
+              -f 5g-ran/values-ueransim.yaml > rendered/ueransim.yaml
+          else
+            echo "Rendu du chart UERANSIM OCI : version $UERANSIM_VERSION"
+            helm template ueransim-gnb oci://registry-1.docker.io/gradiantcharts/ueransim-gnb \
+              --version "$UERANSIM_VERSION" -n open5gs --kube-version "$KUBE_VERSION" \
+              -f 5g-ran/values-ueransim.yaml > rendered/ueransim.yaml
+          fi
           helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
           helm template monitoring prometheus-community/kube-prometheus-stack \
             --version "$KPS_VERSION" -n monitoring --kube-version "$KUBE_VERSION" \
@@ -109,7 +118,7 @@ jobs:
         run: |
           # network/calico/upstream : manifestes officiels de Calico, vérifiés par leur empreinte (job lint)
           kubeconform -summary -ignore-missing-schemas \
-            -ignore-filename-pattern 'network/calico/upstream/' \
+            -ignore-filename-pattern 'network/calico/upstream/|gitops/charts/ueransim-gnb/' \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             rendered/ gitops/ network/calico/   # gitops/bonus/ disparaît quand tous ses fichiers sont activés
