@@ -16,6 +16,7 @@ Développement sur votre machine (utilise ~/.kube/config, une seule série de me
 """
 
 import argparse
+import ast
 import json
 import logging
 import os
@@ -81,39 +82,77 @@ def parse_ping(output):
 
 
 def parse_iperf(output):
-    """Débit reçu en Mbit/s depuis la sortie JSON de `iperf3 -J`."""
-    start = output.find("{")
-    if start < 0:
-        logging.warning("iperf3 : aucune sortie JSON : %r", output[-400:])
+    """Extract throughput in Mbps from JSON or Python-literal iperf3 output."""
+    if output is None:
         return None
 
-    try:
-        data, consumed = json.JSONDecoder().raw_decode(output[start:])
-    except json.JSONDecodeError as exc:
-        logging.warning("iperf3 : JSON invalide (%s) : %r", exc, output[-400:])
+    if isinstance(output, dict):
+        data = output
+    else:
+        raw = str(output).strip()
+        start = raw.find("{")
+
+        if start < 0:
+            logging.warning("iperf3: no result object found")
+            return None
+
+        candidate = raw[start:]
+
+        try:
+            data, _ = json.JSONDecoder().raw_decode(candidate)
+        except json.JSONDecodeError as json_error:
+            # Some exec paths return a Python dictionary representation.
+            # literal_eval safely parses literals without executing code.
+            closing = candidate.rfind("}")
+            if closing < 0:
+                logging.warning("iperf3: incomplete result: %s", json_error)
+                return None
+
+            try:
+                data = ast.literal_eval(candidate[:closing + 1])
+            except (ValueError, SyntaxError) as literal_error:
+                logging.warning(
+                    "iperf3: neither valid JSON nor Python literal: "
+                    "JSON=%s; literal=%s; output_tail=%r",
+                    json_error,
+                    literal_error,
+                    raw[-250:],
+                )
+                return None
+
+    if not isinstance(data, dict):
         return None
 
     if data.get("error"):
-        logging.warning("iperf3 : %s", data["error"])
+        logging.warning("iperf3 reported an error: %s", data["error"])
         return None
 
-    end = data.get("end") or {}
-    stats = end.get("sum_received") or end.get("sum_sent") or {}
+    end = data.get("end")
+    if not isinstance(end, dict):
+        logging.warning("iperf3 result has no valid end summary")
+        return None
 
-    if isinstance(stats, dict) and stats.get("bits_per_second") is not None:
-        return float(stats["bits_per_second"]) / 1e6
+    for summary_name in ("sum_received", "sum_sent", "sum"):
+        summary = end.get(summary_name)
 
-    trailing = output[start + consumed:].strip()
+        if not isinstance(summary, dict):
+            continue
+
+        try:
+            mbps = float(summary["bits_per_second"]) / 1_000_000
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        if mbps > 0:
+            return mbps
+
     logging.warning(
-        "iperf3 : résultat incomplet, end=%r, sortie complémentaire=%r",
-        end, trailing[-400:]
+        "iperf3: no throughput value found; end keys=%s",
+        list(end.keys()),
     )
     return None
 
 
-# ---------------------------------------------------------------------------
-# Exécution des mesures dans les pods UE
-# ---------------------------------------------------------------------------
 def kube_exec(api, pod_name, command):
     """Équivalent de `kubectl exec <pod> -c <conteneur> -- <command>` ; renvoie stdout + stderr."""
     return stream(
