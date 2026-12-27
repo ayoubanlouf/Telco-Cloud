@@ -19,6 +19,7 @@ kubeApiServer:
 kubelet:
   serviceMonitor:
     probes: false
+    cAdvisorInterval: 15s
 
 defaultRules:
   rules:
