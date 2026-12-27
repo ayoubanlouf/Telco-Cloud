@@ -63,7 +63,7 @@ spec:
       containers:
         - name: exporter
           # Remplacé automatiquement par gitops/set-repo-url.sh (ghcr.io/<votre-compte>/...)
-          image: ghcr.io/ayoubanlouf/ue-probe-exporter:latest
+          image: ghcr.io/ayoubanlouf/ue-probe-exporter:83c245f
           imagePullPolicy: Always
           env:
             - name: UE_NAMESPACE
