@@ -16,7 +16,7 @@ tac: '0001'
 
 ues:
   enabled: true
-  count: 2                     # 2 UE -> interfaces uesimtun0 et uesimtun1
+  count: 5                     # 5 UE -> interfaces uesimtun0 et uesimtun1
   initialMSISDN: '0000000001'  # IMSI du 1er UE = 999 + 70 + 0000000001
 
 # CPU request required by the UERANSIM gNB HPA.
