@@ -1,0 +1,8 @@
+# Interface N6 : la règle de traduction d'adresse (NAT) dans le pod de l'UPF.
+# Où : VM personnelle (Multipass, k3s, Calico).
+# Commande : iptables -t nat -S POSTROUTING, dans un conteneur de diagnostic (kubectl debug).
+# Tout ce qui vient d'un téléphone (10.45.0.0/16) et sort de l'UPF prend l'adresse de l'UPF.
+
+Defaulting debug container name to debugger-qhqr8.
+-P POSTROUTING ACCEPT
+-A POSTROUTING -s 10.45.0.0/16 ! -o ogstun -j MASQUERADE
