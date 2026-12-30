@@ -206,16 +206,12 @@ git push -u origin feature/pare-feu-phase-2
 Après la fusion, Argo CD retire l'ancienne règle et ajoute les nouvelles. Sur l'EC2 : `./network/tests/test-firewall.sh ; ./5g-ran/tests/test-ue.sh`.
 
 ### 19.2 ufw : le pare-feu de la machine
-Dans ta VM d'abord, puis sur l'EC2. k3s conseille plutôt de s'en passer ; comme il est dans notre cahier des charges, on ajoute les règles que k3s documente. Celle du port 22 passe **en premier**, sinon tu perds l'accès SSH :
+Dans ta VM d'abord, puis sur l'EC2. k3s conseille plutôt de s'en passer ; comme il est dans notre cahier des charges, on ajoute les règles que k3s documente. Tout tient sur **une seule ligne** : le port 22 est ouvert **en premier**, et `ufw` ne s'active que si toutes les règles sont passées. Tu ne risques donc pas de perdre l'accès SSH :
 ```bash
-sudo ufw allow 22/tcp
-sudo ufw allow 6443/tcp
-sudo ufw allow from 10.42.0.0/16
-sudo ufw allow from 10.43.0.0/16
-sudo ufw default allow routed
-sudo ufw --force enable
-sudo ufw status verbose
+sudo bash -c 'ufw allow 22/tcp && ufw allow 6443/tcp && ufw allow from 10.42.0.0/16 && ufw allow from 10.43.0.0/16 && ufw default allow routed && ufw --force enable && ufw status verbose'
 ```
+Attendu : `Status: active`. Relancer la ligne ne change rien.
+
 Dans ta VM seulement, ouvre aussi les pages web (sur l'EC2, elles passent par le tunnel SSH) :
 ```bash
 sudo ufw allow 3000,8080,8443,9090,9093,9999/tcp
@@ -228,30 +224,31 @@ Ces règles ne nomment aucune interface réseau : elles marchent telles quelles 
 Le chemin d'un paquet de téléphone :
 ```bash
 POD=$(kubectl -n open5gs get pod -o name | grep gnb-ues | head -1)
-kubectl -n open5gs debug -it "$POD" --image=nicolaka/netshoot --profile=netadmin -- traceroute -n -i uesimtun0 8.8.8.8
+kubectl -n open5gs debug --attach "$POD" --image=nicolaka/netshoot --profile=netadmin -- sh -c "sleep 3; traceroute -n -w 1 -i uesimtun0 8.8.8.8" | tee ~/capture-trajet.txt
 ```
 Le 1er saut est `10.45.0.1`, l'UPF : le paquet est bien passé par la 5G.
 
-Les interfaces N3 (tunnel GTP-U) et N2 (SCTP), pendant qu'un téléphone envoie des pings :
+Les interfaces N3 (tunnel GTP-U) et N2 (SCTP), pendant qu'un téléphone envoie des pings, en une seule ligne :
 ```bash
-kubectl -n open5gs exec deploy/ueransim-gnb-ues -c ues -- ping -I uesimtun0 -c 60 8.8.8.8 > /dev/null &
-sudo tcpdump -lni any udp port 2152 -c 10 | tee ~/capture-n3-gtpu.txt
-sudo tcpdump -lni any sctp -c 4 | tee ~/capture-n2-sctp.txt
+kubectl -n open5gs exec deploy/ueransim-gnb-ues -c ues -- ping -I uesimtun0 -c 60 8.8.8.8 > /dev/null & sudo timeout 30 tcpdump -lni any udp port 2152 -c 10 | tee ~/capture-n3-gtpu.txt; sudo timeout 60 tcpdump -lni any sctp -c 4 | tee ~/capture-n2-sctp.txt
 ```
+Aucun paquet N3 au bout de 30 secondes ? Les téléphones ont perdu leur session, par exemple après un redémarrage du SMF : lance `./infra/scripts/chaos.sh recover-ran`, puis recommence.
+
 La règle NAT de l'UPF (N6) :
 ```bash
 POD=$(kubectl -n open5gs get pod -o name | grep open5gs-upf | head -1)
-kubectl -n open5gs debug -it "$POD" --image=nicolaka/netshoot --profile=netadmin -- iptables -t nat -S POSTROUTING
+kubectl -n open5gs debug --attach "$POD" --image=nicolaka/netshoot --profile=netadmin -- sh -c "sleep 3; iptables -t nat -S POSTROUTING" | tee ~/capture-n6-nat.txt
 ```
 Si la liste est vide, remplace `iptables` par `iptables-legacy` ou `iptables-nft`.
 
 Récupère les fichiers sur ton PC, dans PowerShell pour la VM ou dans Git Bash pour l'EC2 :
 ```powershell
-multipass transfer k3s-server:/home/ubuntu/capture-n3-gtpu.txt k3s-server:/home/ubuntu/capture-n2-sctp.txt .
+multipass transfer k3s-server:/home/ubuntu/capture-trajet.txt k3s-server:/home/ubuntu/capture-n6-nat.txt k3s-server:/home/ubuntu/capture-n3-gtpu.txt k3s-server:/home/ubuntu/capture-n2-sctp.txt .
 ```
 ```bash
 scp 'telco:capture-*.txt' .
 ```
+Masque les adresses publiques, puis range les fichiers dans `docs/captures/`, sous le nom `reseau-<sujet>.txt`.
 
 **La chaîne des NAT**, à expliquer au jury : UPF (`10.45.x.x` → IP du pod) → Calico (IP du pod → IP de la machine) → AWS (IP privée → IP publique) → Internet. Dans ta VM, les deux derniers sauts sont Windows, puis ta box.
 
@@ -282,5 +279,6 @@ Le plan réseau et la matrice des flux ; le test SCTP et le choix du CNI ; les d
 | `test-firewall.sh` : « FERMÉ » au lieu d'« OUVERT » | La 5G n'est pas installée ou pas prête : `./5g-core/tests/check-core.sh` |
 | Des NF passent `NotReady` après tes règles | Sondes du kubelet bloquées : `kubectl -n open5gs get networkpolicy allow-probes-from-node` |
 | 5G cassée en phase 2 | Regarde Whisker. Retour arrière : `git revert` + Argo CD, ou `kubectl delete -k network/policies/strict` dans ta VM |
+| `ufw: command not found` | L'installation d'`iptables-persistent` l'a retiré : les deux sont incompatibles. Préviens l'équipe, lance `sudo apt-get install -y ufw` (il retire `iptables-persistent`), puis tout de suite la ligne du 19.2 |
 | Pages web de la VM bloquées après `ufw` | Il manque la règle des ports web (19.2) |
 | Plus d'accès SSH après `ufw` | La règle du port 22 manquait. Dans ta VM : `multipass restore`, ou une VM neuve. Sur l'EC2 : la Personne 3 restaure la dernière image |
