@@ -1,0 +1,15 @@
+# Interface N3 : les données des téléphones, dans le tunnel GTP-U entre l'antenne et l'UPF.
+# Où : VM personnelle (Multipass, k3s, Calico), pendant qu'un téléphone simulé envoie des pings.
+# Commande : sudo tcpdump -lni any udp port 2152 -c 8
+# 10.42.161.178 = pod de l'antenne ; 10.42.161.157 = pod de l'UPF.
+# L'adresse du téléphone n'apparaît pas : elle est dans le tunnel.
+# length 100 = un ping de 84 octets + 16 octets d'en-tête GTP-U.
+
+19:40:11.814813 cali482194b626c In  IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100
+19:40:11.814840 calia68e3f966c3 Out IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100
+19:40:12.874021 cali482194b626c In  IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100
+19:40:12.874076 calia68e3f966c3 Out IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100
+19:40:12.901631 calia68e3f966c3 In  IP 10.42.161.157.2152 > 10.42.161.178.2152: UDP, length 100
+19:40:12.901687 cali482194b626c Out IP 10.42.161.157.2152 > 10.42.161.178.2152: UDP, length 100
+19:40:13.874307 cali482194b626c In  IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100
+19:40:13.874342 calia68e3f966c3 Out IP 10.42.161.178.2152 > 10.42.161.157.2152: UDP, length 100

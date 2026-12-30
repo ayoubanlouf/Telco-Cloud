@@ -1,0 +1,20 @@
+# Le trajet d'un paquet de téléphone jusqu'à Internet.
+# Où : VM personnelle (Multipass, k3s, Calico).
+# Commande : traceroute -n -w 1 -i uesimtun0 8.8.8.8, dans un conteneur de diagnostic (kubectl debug).
+# Sauts : 1 = l'UPF, donc la 5G ; 2 = la VM ; 3 = Windows ; 4 = la box ; ensuite, le fournisseur d'accès et Google.
+# Les adresses à partir du saut 5 sont masquées, sauf la destination.
+
+Defaulting debug container name to debugger-wjgnw.
+traceroute to 8.8.8.8 (8.8.8.8), 30 hops max, 46 byte packets
+ 1  10.45.0.1  3.169 ms  3.109 ms  2.373 ms
+ 2  10.97.0.74  3.967 ms  2.976 ms  2.236 ms
+ 3  10.97.0.1  2.911 ms  2.625 ms  2.278 ms
+ 4  192.168.11.1  5.156 ms  5.833 ms  3.324 ms
+ 5  *  *  *
+ 6  adresse-masquée  10.781 ms  9.940 ms  9.649 ms
+ 7  adresse-masquée  10.619 ms  9.327 ms  9.653 ms
+ 8  adresse-masquée  33.815 ms  28.894 ms  28.160 ms
+ 9  adresse-masquée  27.523 ms  27.751 ms  27.241 ms
+10  adresse-masquée  28.455 ms  adresse-masquée  28.219 ms  adresse-masquée  28.731 ms
+11  adresse-masquée  29.250 ms  adresse-masquée  28.302 ms  adresse-masquée  28.100 ms
+12  8.8.8.8  28.158 ms  27.502 ms  29.468 ms

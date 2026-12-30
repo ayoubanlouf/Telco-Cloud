@@ -1,0 +1,11 @@
+# Interface N2 : l'association SCTP entre l'antenne (gNB) et l'AMF.
+# Où : VM personnelle (Multipass, k3s, Calico), pendant qu'un téléphone simulé envoie des pings.
+# Commande : sudo tcpdump -lni any sctp -c 4
+# 10.42.161.178 = pod de l'antenne ; 10.42.161.150 = pod de l'AMF ; 10.43.117.17 = Service de l'AMF.
+# HB REQ / HB ACK : l'AMF vérifie que l'antenne répond toujours. Chaque message apparaît deux fois,
+# avant et après la traduction d'adresse faite par le Service.
+
+19:40:15.560117 cali1f04f547dea In  IP 10.42.161.150.38412 > 10.42.161.178.36228: sctp (1) [HB REQ]
+19:40:15.560200 cali482194b626c Out IP 10.43.117.17.38412 > 10.42.161.178.36228: sctp (1) [HB REQ]
+19:40:15.560217 cali482194b626c In  IP 10.42.161.178.36228 > 10.43.117.17.38412: sctp (1) [HB ACK]
+19:40:15.560230 cali1f04f547dea Out IP 10.42.161.178.36228 > 10.42.161.150.38412: sctp (1) [HB ACK]

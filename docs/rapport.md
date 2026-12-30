@@ -28,15 +28,58 @@ Ne mettez dans les tableaux que des **valeurs mesurées**, en précisant où : c
 | Débit et latence sous charge (objectif : moins de 100 ms) | `./5g-ran/tests/load-test.sh 120`, puis Grafana | |
 
 ### 3.2 Réseau et sécurité (Personne 2)
-À inclure (`network/README.md`, « Ta section du rapport ») : le plan réseau et la matrice des flux, le test SCTP et le choix du CNI, les deux phases du pare-feu, `ufw`, les captures, la chaîne des NAT, la MTU, les limites.
+Les plages d'adresses, la matrice des flux et les commandes sont dans [network/README.md](../network/README.md). Cette section donne les choix, les preuves et les limites.
+
+**Le réseau des pods.** Sur N2, l'antenne et l'AMF se parlent en SCTP : le réseau des pods doit le transporter, et le pare-feu doit savoir le filtrer. **Calico** v3.33.1 fait les deux, et son interface Whisker montre les flux refusés. flannel transporte SCTP mais ne filtre rien lui-même : k3s lui ajoute un contrôleur de règles. Cilium ne prend SCTP en charge qu'en version bêta. Un essai a confirmé ce choix avant l'installation de la 5G : un message envoyé en SCTP à travers un Service revient à l'expéditeur, dans la VM puis sur l'EC2.
+
+**Le pare-feu entre pods.** Sans règle, n'importe quel pod du cluster atteint la base des abonnés. Nous avons fermé cet accès en deux temps, pour ne pas couper la 5G d'un coup :
+- **phase 1** : le namespace `open5gs` n'accepte que ses propres pods, Prometheus et le nœud ;
+- **phase 2** : tout est refusé, puis chaque interface 5G est rouverte entre les seules fonctions qui l'utilisent.
+
+`test-firewall.sh` tente six connexions et les compare au résultat attendu pour la phase active :
+
+| Connexion tentée | Phase 0 (EC2) | Phase 1 (EC2) | Phase 2 (VM) |
+|---|---|---|---|
+| Pod étranger → AMF | ouvert | **bloqué** | **bloqué** |
+| Pod étranger → MongoDB | ouvert | **bloqué** | **bloqué** |
+| Prometheus → métriques de l'AMF | ouvert | ouvert | ouvert |
+| Faux téléphone → MongoDB | ouvert | ouvert | **bloqué** |
+| Faux téléphone → AMF | ouvert | ouvert | **bloqué** |
+| UDR → MongoDB (légitime) | ouvert | ouvert | ouvert |
+| Écarts avec l'attendu | 0 sur 6 | 0 sur 6 | 0 sur 6 |
+
+La phase 1 laisse un trou connu : le téléphone compromis. La phase 2 le referme. Après chaque phase, `test-ue.sh` confirme que la 5G fonctionne toujours.
+
+**Le pare-feu de la machine.** `ufw` n'accepte que SSH, l'API de Kubernetes et les réseaux des pods et des Services. Dans la VM, les ports internes 5473 (Calico) et 10250 (kubelet) répondaient au PC ; `ufw` les ferme. Sur l'EC2, le groupe de sécurité AWS n'ouvre que SSH, et `ufw` ajoute une deuxième barrière. Depuis Internet, sur sept ports testés (22, 80, 443, 3000, 6443, 8080 et 10250), seul le 22 répond.
+
+**Le chemin d'un paquet.** Quatre captures prises dans la VM le montrent :
+
+| Capture | Ce qu'elle prouve |
+|---|---|
+| [reseau-n2-sctp.txt](captures/reseau-n2-sctp.txt) | N2 : l'AMF et l'antenne entretiennent leur association SCTP, à travers un Service |
+| [reseau-n3-gtpu.txt](captures/reseau-n3-gtpu.txt) | N3 : les pings du téléphone voyagent dans un tunnel UDP 2152 entre l'antenne et l'UPF |
+| [reseau-n6-nat.txt](captures/reseau-n6-nat.txt) | N6 : l'UPF remplace l'adresse des téléphones (`10.45.0.0/16`) par la sienne |
+| [reseau-trajet.txt](captures/reseau-trajet.txt) | Le premier saut est `10.45.0.1`, l'UPF : le paquet traverse bien la 5G avant de sortir |
+
+Sur l'EC2, un paquet change trois fois d'adresse avant Internet : l'UPF met celle de son pod, Calico celle de la machine, AWS l'adresse publique. Dans la VM, Windows puis la box remplacent AWS.
+
+**La MTU.** Un paquet de téléphone fait au plus 1400 octets. Le tunnel N3 en ajoute 44 (IP 20, UDP 8, GTP-U 16), soit 1444 : il tient dans les 1450 octets des pods. Un ping de 1400 octets, fragmentation interdite, passe sans perte.
 
 | Mesure | Commande | Résultat (EC2 ou VM) |
 |---|---|---|
-| SCTP entre pods, par un Service | `network/README.md`, 5.2 | |
-| Pare-feu phase 1, puis 5G toujours OK | `./network/tests/test-firewall.sh`, `./5g-ran/tests/test-ue.sh` | |
-| Pare-feu phase 2, puis 5G toujours OK | les mêmes | |
-| `ufw` actif, port 22 ouvert | `sudo ufw status verbose` | |
-| Chemin d'un paquet de téléphone | `network/README.md`, 19.3 (`traceroute`, `tcpdump` N2 et N3) | |
+| SCTP entre pods, par un Service | `network/README.md`, 5.2 | VM et EC2 : `SCTP-OK` |
+| Pare-feu phase 1, puis 5G toujours OK | `./network/tests/test-firewall.sh`, `./5g-ran/tests/test-ue.sh` | EC2 : 0 écart sur 6, 5G OK |
+| Pare-feu phase 2, puis 5G toujours OK | les mêmes | VM : 0 écart sur 6, 5G OK ; EC2 : à faire après la fusion de la phase 2 |
+| `ufw` actif, port 22 ouvert | `sudo ufw status verbose` | VM et EC2 : `Status: active`, 22 ouvert |
+| Ports visibles depuis Internet | connexions TCP depuis un PC extérieur | EC2 : le 22 seul, sur 7 testés |
+| Chemin d'un paquet de téléphone | `network/README.md`, 19.3 (`traceroute`, `tcpdump` N2 et N3) | VM : premier saut `10.45.0.1` (l'UPF) ; N2 et N3 capturées |
+| Plus gros paquet sans fragmentation | `ping -M do -s 1372 -I uesimtun0 8.8.8.8` dans un pod UE | VM : 1400 octets, 4 réponses sur 4 |
+
+**Limites.**
+- Un seul nœud : le SCTP entre deux machines n'a été essayé que dans le labo Docker, ci-dessous.
+- N2, N3, N4 et N6 partagent l'unique interface de chaque pod. Un opérateur les séparerait (Multus, VLAN).
+- MongoDB ne demande pas de mot de passe : seul le pare-feu protège les abonnés.
+- `test-firewall.sh` ne tente que des connexions TCP. SCTP, GTP-U et PFCP passent, puisque la 5G fonctionne, mais leur blocage depuis un autre pod n'est pas testé.
 
 Mesures déjà faites par la Personne 2 dans le labo Docker, le plan de secours (PC de 8 Go, k3d, Calico v3.33.1, 2 nœuds) :
 
