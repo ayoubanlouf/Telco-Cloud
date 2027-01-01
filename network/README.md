@@ -297,7 +297,7 @@ Le plan réseau et la matrice des flux ; le test SCTP et le choix du CNI ; les d
 | `test-firewall.sh` : « FERMÉ » au lieu d'« OUVERT » | La 5G n'est pas installée ou pas prête : `./5g-core/tests/check-core.sh` |
 | Des NF passent `NotReady` après tes règles | Sondes du kubelet bloquées : `kubectl -n open5gs get networkpolicy allow-probes-from-node` |
 | 5G cassée en phase 2 | Regarde Whisker. Retour arrière : `git revert` + Argo CD, ou `kubectl delete -k network/policies/strict` dans ta VM |
-| L'UPF ne redémarre plus après la phase 2 | Il cherche son propre nom dans le DNS au démarrage : garde la règle DNS de `policies/strict/upf-egress.yaml` |
+| L'UPF plante au démarrage après la phase 2 (`ogs_pfcp_context_parse_config: Assertion ... failed`) | Il n'atteint pas le DNS, où il cherche son propre nom : garde la règle DNS de `policies/strict/upf-egress.yaml` |
 | Débit `iperf3` vide, alors que le ping des téléphones passe | `policies/strict/upf-egress.yaml` n'autorise que le pod `iperf3` du namespace `monitoring`. Un serveur lancé sur la machine elle-même n'est plus joignable depuis un téléphone |
 | `ufw: command not found` | L'installation d'`iptables-persistent` l'a retiré : les deux sont incompatibles. Préviens l'équipe, lance `sudo apt-get install -y ufw` (il retire `iptables-persistent`), puis tout de suite la ligne du 19.2 |
 | Pages web de la VM bloquées après `ufw` | Il manque la règle des ports web (19.2) |
