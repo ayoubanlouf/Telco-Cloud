@@ -36,7 +36,7 @@ Les plages d'adresses, la matrice des flux et les commandes sont dans [network/R
 - **phase 1** : le namespace `open5gs` n'accepte que ses propres pods, Prometheus et le nœud ;
 - **phase 2** : tout est refusé, puis chaque interface 5G est rouverte entre les seules fonctions qui l'utilisent.
 
-`test-firewall.sh` tente six connexions et les compare au résultat attendu pour la phase active :
+`test-firewall.sh` tente sept connexions et les compare au résultat attendu pour la phase active.
 
 | Connexion tentée | Phase 0 (EC2) | Phase 1 (EC2) | Phase 2 (VM) |
 |---|---|---|---|
@@ -45,10 +45,24 @@ Les plages d'adresses, la matrice des flux et les commandes sont dans [network/R
 | Prometheus → métriques de l'AMF | ouvert | ouvert | ouvert |
 | Faux téléphone → MongoDB | ouvert | ouvert | **bloqué** |
 | Faux téléphone → AMF | ouvert | ouvert | **bloqué** |
+| UPF → AMF (téléphone passé par le tunnel) | non essayé | non essayé | **bloqué** |
 | UDR → MongoDB (légitime) | ouvert | ouvert | ouvert |
-| Écarts avec l'attendu | 0 sur 6 | 0 sur 6 | 0 sur 6 |
+| Écarts avec l'attendu | 0 sur 6 | 0 sur 6 | 0 sur 7 |
 
-La phase 1 laisse un trou connu : le téléphone compromis. La phase 2 le referme. Après chaque phase, `test-ue.sh` confirme que la 5G fonctionne toujours.
+La phase 1 laisse un trou connu : le téléphone compromis. La phase 2 le referme sur deux chemins :
+- **en direct** : le faux téléphone du tableau n'atteint plus ni l'AMF ni la base ;
+- **par le tunnel 5G** : un téléphone sort avec l'adresse de l'UPF, qui est un pod du cœur. Une règle de sortie limite donc l'UPF à Internet et à ce dont il a besoin.
+
+Nous avons mesuré ce second chemin dans la VM, depuis un téléphone simulé :
+
+| Depuis un téléphone, par le tunnel | Sans la règle de sortie | Avec la règle |
+|---|---|---|
+| AMF, SMF, NRF et UDR (7777) | ouvert | **bloqué** |
+| Machine : SSH (22) et API Kubernetes (6443) | ouvert | **bloqué** |
+| MongoDB (27017) | bloqué | bloqué |
+| Internet, DNS du cluster et `iperf3` | ouvert | ouvert |
+
+Après chaque phase, `test-ue.sh` confirme que la 5G fonctionne toujours.
 
 **Le pare-feu de la machine.** `ufw` n'accepte que SSH, l'API de Kubernetes et les réseaux des pods et des Services. Dans la VM, les ports internes 5473 (Calico) et 10250 (kubelet) répondaient au PC ; `ufw` les ferme. Sur l'EC2, le groupe de sécurité AWS n'ouvre que SSH, et `ufw` ajoute une deuxième barrière. Depuis Internet, sur sept ports testés (22, 80, 443, 3000, 6443, 8080 et 10250), seul le 22 répond.
 
@@ -70,6 +84,7 @@ Sur l'EC2, un paquet change trois fois d'adresse avant Internet : l'UPF met cell
 | SCTP entre pods, par un Service | `network/README.md`, 5.2 | VM et EC2 : `SCTP-OK` |
 | Pare-feu phase 1, puis 5G toujours OK | `./network/tests/test-firewall.sh`, `./5g-ran/tests/test-ue.sh` | EC2 : 0 écart sur 6, 5G OK |
 | Pare-feu phase 2, puis 5G toujours OK | les mêmes | VM : 0 écart sur 6, 5G OK ; EC2 : à faire après la fusion de la phase 2 |
+| Sortie de l'UPF (septième connexion), puis 5G toujours OK | les mêmes | VM : 0 écart sur 7, 5G OK, aussi après un redémarrage de l'UPF ; EC2 : à faire après la fusion |
 | `ufw` actif, port 22 ouvert | `sudo ufw status verbose` | VM et EC2 : `Status: active`, 22 ouvert |
 | Ports visibles depuis Internet | connexions TCP depuis un PC extérieur | EC2 : le 22 seul, sur 7 testés |
 | Chemin d'un paquet de téléphone | `network/README.md`, 19.3 (`traceroute`, `tcpdump` N2 et N3) | VM : premier saut `10.45.0.1` (l'UPF) ; N2 et N3 capturées |
@@ -78,6 +93,7 @@ Sur l'EC2, un paquet change trois fois d'adresse avant Internet : l'UPF met cell
 **Limites.**
 - Un seul nœud : le SCTP entre deux machines n'a été essayé que dans le labo Docker, ci-dessous.
 - N2, N3, N4 et N6 partagent l'unique interface de chaque pod. Un opérateur les séparerait (Multus, VLAN).
+- Depuis l'UPF, le DNS et le port N4 du SMF (UDP 8805) restent joignables : l'UPF s'en sert, et le pare-feu ne distingue pas l'UPF d'un téléphone passé par le tunnel.
 - MongoDB ne demande pas de mot de passe : seul le pare-feu protège les abonnés.
 - `test-firewall.sh` ne tente que des connexions TCP. SCTP, GTP-U et PFCP passent, puisque la 5G fonctionne, mais leur blocage depuis un autre pod n'est pas testé.
 

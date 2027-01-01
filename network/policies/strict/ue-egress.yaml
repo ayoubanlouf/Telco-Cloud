@@ -1,6 +1,7 @@
 # Zero trust côté téléphones : un UE ne peut parler qu'à son antenne (radio simulée) et au DNS.
 # Même compromis, il ne peut joindre ni la base d'abonnés ni les NF du cœur.
-# Le trafic Internet des UE passe DANS le tunnel radio puis GTP-U : il n'est pas concerné.
+# Le trafic Internet des UE passe DANS le tunnel radio puis GTP-U : il n'est pas concerné ici.
+# À la sortie du tunnel, c'est upf-egress.yaml qui le filtre.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

@@ -93,6 +93,12 @@ echo "== Faux téléphone compromis (labels d'un UE, namespace open5gs)"
 check "faux UE -> MongoDB (27017)"          OUVERT OUVERT BLOQUÉ from_tmp_pod "$NS" "$FAKE_UE" "$MONGO" 27017
 check "faux UE -> AMF (SBI 7777)"           OUVERT OUVERT BLOQUÉ from_tmp_pod "$NS" "$FAKE_UE" "$SBI" 7777
 
+echo "== Téléphone compromis passé par le tunnel 5G (il sort avec l'adresse de l'UPF)"
+# Vers l'adresse IP du service : sans nom à résoudre, BLOQUÉ ne peut venir que du pare-feu
+SBI_IP="$(kubectl -n "$NS" get service open5gs-amf-sbi -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
+check "UPF -> AMF (SBI 7777)"               OUVERT OUVERT BLOQUÉ \
+  kubectl -n "$NS" exec deploy/open5gs-upf -- bash -c "$PROBE" probe "$SBI_IP" 7777
+
 echo "== Flux légitime"
 check "UDR -> MongoDB (27017)"              OUVERT OUVERT OUVERT \
   kubectl -n "$NS" exec deploy/open5gs-udr -- bash -c "$PROBE" probe "$MONGO" 27017

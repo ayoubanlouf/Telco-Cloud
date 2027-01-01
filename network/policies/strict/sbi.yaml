@@ -1,5 +1,6 @@
 # SBI : les fonctions réseau du cœur se parlent en HTTP/2 sur le port 7777 (via SCP / NRF).
 # Seuls les pods du cœur (label instance=open5gs) y ont accès : pas les UE, pas les gNB.
+# (Un UE passé par le tunnel sort avec l'adresse de l'UPF : voir upf-egress.yaml.)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

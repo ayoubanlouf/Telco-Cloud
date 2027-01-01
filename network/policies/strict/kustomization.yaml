@@ -14,3 +14,4 @@ resources:
   - mongodb.yaml
   - metrics.yaml
   - ue-egress.yaml
+  - upf-egress.yaml
