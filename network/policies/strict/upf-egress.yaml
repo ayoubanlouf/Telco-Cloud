@@ -1,0 +1,71 @@
+# Sortie de l'UPF : Internet oui, réseaux privés non.
+#
+# Un téléphone ne sort pas avec son adresse : l'UPF la remplace par la sienne (NAT). Pour le pare-feu,
+# un téléphone passé par le tunnel EST donc l'UPF. Sans cette règle, il pouvait joindre par là les
+# fonctions du cœur (port 7777, ouvert à tous les pods du cœur par sbi.yaml) et la machine elle-même.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: upf-egress-internet-only
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: upf
+      app.kubernetes.io/instance: open5gs
+  policyTypes:
+    - Egress
+  egress:
+    # N6 : Internet, sans aucune adresse privée
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8          # pods (10.42), services (10.43), téléphones (10.45 et 10.46)
+              - 172.16.0.0/12       # la machine : serveur AWS ou VM
+              - 192.168.0.0/16      # la VM ou la box
+              - 169.254.0.0/16      # service de métadonnées d'AWS
+              - 100.64.0.0/10       # VPN Tailscale, s'il est utilisé
+    # N3 descendant : vers les antennes des deux slices
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: gnb
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ueransim-urllc
+      ports:
+        - protocol: UDP
+          port: 2152
+    # N4 : messages PFCP vers le SMF
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: smf
+              app.kubernetes.io/instance: open5gs
+      ports:
+        - protocol: UDP
+          port: 8805
+    # DNS : à garder. Au démarrage, l'UPF résout le nom de son propre service (pfcp.advertise du chart)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Mesure de débit : les téléphones joignent le serveur iperf3 du cluster à travers le tunnel
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: iperf3
+      ports:
+        - protocol: TCP
+          port: 5201

@@ -12,7 +12,7 @@ Tu **ne touches pas à la configuration 5G** : les valeurs Open5GS et UERANSIM a
 | `../infra/plan-b-vm/ansible/group_vars/all.yml` | La ligne `k3s_cni` : ton choix de la porte n°1 (avec la Personne 3) |
 | `policies/00-allow-from-node.yaml` | Laisse passer les sondes de santé du kubelet (nœud → pods) |
 | `policies/01-isolation-namespace.yaml` | **Phase 1** : le cœur 5G n'accepte que son namespace et Prometheus |
-| `policies/strict/` | **Phase 2** « zero trust » : une règle par interface 5G |
+| `policies/strict/` | **Phase 2** « zero trust » : une règle par interface 5G, plus la sortie des téléphones et de l'UPF |
 | `tests/test-firewall.sh` | Teste automatiquement ce qui est OUVERT ou BLOQUÉ (pod pirate, faux UE…) |
 | `../gitops/bonus/45-network-policies.yaml` | Application Argo CD de tes règles, activée par une PR |
 
@@ -51,7 +51,9 @@ Tu **ne touches pas à la configuration 5G** : les valeurs Open5GS et UERANSIM a
 | Base d'abonnés | UDR, PCF, SCP, WebUI, populate → MongoDB (`name=mongodb`) | TCP 27017 | `open5gs-mongodb` |
 | Métriques | Prometheus (namespace `monitoring`) → NF | TCP 9090 | `open5gs-*-metrics` |
 | Sondes de santé | kubelet (IP du nœud) → NF | TCP 7777 / 9999 / 27017 | — |
-| **N6** | UPF → Internet | NAT (MASQUERADE) | — |
+| **N6** | UPF → Internet, **aucune adresse privée** | NAT (MASQUERADE) | — |
+| DNS | UE, UPF → CoreDNS (namespace `kube-system`) | UDP et TCP 53 | `kube-dns` |
+| Mesure de débit | UPF → iperf3 (namespace `monitoring`) | TCP 5201 | `iperf3` |
 
 Les labels complets : `app.kubernetes.io/name` (ex. `amf`) + `app.kubernetes.io/instance` (`open5gs` ou `ueransim-gnb`). Vérifie-les avec `kubectl -n open5gs get pods --show-labels`.
 
@@ -205,6 +207,22 @@ git push -u origin feature/pare-feu-phase-2
 ```
 Après la fusion, Argo CD retire l'ancienne règle et ajoute les nouvelles. Sur l'EC2 : `./network/tests/test-firewall.sh ; ./5g-ran/tests/test-ue.sh`.
 
+### 19.1 bis La sortie de l'UPF
+Un téléphone ne sort pas avec son adresse : l'UPF la remplace par la sienne (NAT). Pour le pare-feu, un téléphone passé par le tunnel **est** donc l'UPF. Or `sbi.yaml` ouvre le port 7777 à tous les pods du cœur, UPF compris : par ce chemin, un téléphone compromis pouvait joindre l'AMF ou l'UDR.
+
+`strict/upf-egress.yaml` ferme ce passage : l'UPF sort vers Internet, mais vers aucune adresse privée. Il garde quatre exceptions, dont il a besoin : les antennes, le SMF, le DNS et le serveur `iperf3`.
+
+Dans ta VM, avec la phase 2 active :
+```bash
+cd ~/telco-cloud-5g && kubectl apply -k network/policies ; ./network/tests/test-firewall.sh ; ./5g-ran/tests/test-ue.sh
+```
+Attendu : « 7 test(s) conforme(s), 0 écart(s) » et la 5G toujours OK. Vérifie aussi que l'UPF **redémarre** avec la règle, car c'est à ce moment qu'il utilise le DNS :
+```bash
+./infra/scripts/chaos.sh kill-upf ; ./infra/scripts/chaos.sh recover-ran ; ./5g-ran/tests/test-ue.sh
+```
+
+**Ce qui reste ouvert** : le DNS et le port N4 du SMF (UDP 8805). L'UPF s'en sert, et le pare-feu ne distingue pas l'UPF d'un téléphone. Pour aller plus loin, il faudrait une interface réseau par rôle (Multus) ou un filtre dans l'UPF lui-même.
+
 ### 19.2 ufw : le pare-feu de la machine
 Dans ta VM d'abord, puis sur l'EC2. k3s conseille plutôt de s'en passer ; comme il est dans notre cahier des charges, on ajoute les règles que k3s documente. Tout tient sur **une seule ligne** : le port 22 est ouvert **en premier**, et `ufw` ne s'active que si toutes les règles sont passées. Tu ne risques donc pas de perdre l'accès SSH :
 ```bash
@@ -263,10 +281,10 @@ Masque les adresses publiques, puis range les fichiers dans `docs/captures/`, so
 2. Whisker : les tentatives refusées s'affichent.
 3. `./5g-ran/tests/test-ue.sh` : la 5G marche toujours. La sécurité n'a rien cassé.
 
-Message pour le jury : « Zero trust : chaque interface 5G n'est ouverte qu'à qui en a besoin. Un téléphone compromis ne voit que son antenne. »
+Message pour le jury : « Zero trust : chaque interface 5G n'est ouverte qu'à qui en a besoin. Un téléphone compromis ne voit que son antenne et, par le tunnel, Internet. »
 
 ## 📝 Ta section du rapport
-Le plan réseau et la matrice des flux ; le test SCTP et le choix du CNI ; les deux phases du pare-feu et les résultats de `test-firewall.sh` ; `ufw` ; les captures N2, N3 et `traceroute` ; la chaîne des NAT et la MTU. Limites : un seul nœud, pas de réseaux séparés par interface (Multus/VLAN).
+Le plan réseau et la matrice des flux ; le test SCTP et le choix du CNI ; les deux phases du pare-feu et les résultats de `test-firewall.sh` ; `ufw` ; les captures N2, N3 et `traceroute` ; la chaîne des NAT et la MTU. Limites : un seul nœud, pas de réseaux séparés par interface (Multus/VLAN), donc le port N4 du SMF reste joignable depuis l'UPF.
 
 ## 🛠️ Dépannage
 | Symptôme | Cause / solution |
@@ -279,6 +297,8 @@ Le plan réseau et la matrice des flux ; le test SCTP et le choix du CNI ; les d
 | `test-firewall.sh` : « FERMÉ » au lieu d'« OUVERT » | La 5G n'est pas installée ou pas prête : `./5g-core/tests/check-core.sh` |
 | Des NF passent `NotReady` après tes règles | Sondes du kubelet bloquées : `kubectl -n open5gs get networkpolicy allow-probes-from-node` |
 | 5G cassée en phase 2 | Regarde Whisker. Retour arrière : `git revert` + Argo CD, ou `kubectl delete -k network/policies/strict` dans ta VM |
+| L'UPF ne redémarre plus après la phase 2 | Il cherche son propre nom dans le DNS au démarrage : garde la règle DNS de `policies/strict/upf-egress.yaml` |
+| Débit `iperf3` vide, alors que le ping des téléphones passe | `policies/strict/upf-egress.yaml` n'autorise que le pod `iperf3` du namespace `monitoring`. Un serveur lancé sur la machine elle-même n'est plus joignable depuis un téléphone |
 | `ufw: command not found` | L'installation d'`iptables-persistent` l'a retiré : les deux sont incompatibles. Préviens l'équipe, lance `sudo apt-get install -y ufw` (il retire `iptables-persistent`), puis tout de suite la ligne du 19.2 |
 | Pages web de la VM bloquées après `ufw` | Il manque la règle des ports web (19.2) |
 | Plus d'accès SSH après `ufw` | La règle du port 22 manquait. Dans ta VM : `multipass restore`, ou une VM neuve. Sur l'EC2 : la Personne 3 restaure la dernière image |
